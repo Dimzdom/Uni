@@ -9,6 +9,12 @@
   Chromium inside, Mica outside, built with Tauri, Rust and React.
 </p>
 
+<p align="center">
+  <a href="https://dimzdom.github.io/Uni/"><b>Website</b></a> &nbsp;&nbsp;
+  <a href="https://github.com/Dimzdom/Uni/releases/latest/download/Uni-setup.exe"><b>Download for Windows</b></a> &nbsp;&nbsp;
+  <a href="https://github.com/Dimzdom/Uni-Mods"><b>Mods</b></a>
+</p>
+
 ![Uni showing an article, with favorites, a folder and pinned tabs in the sidebar](docs/images/browsing.jpg)
 
 > **Help wanted:** Uni is Windows only, and we'd love a macOS version. If you have a Mac, or want to
@@ -67,9 +73,12 @@ compiled, and the installer is only a few megabytes.
 
 ## Install
 
-Uni runs on Windows 10 and 11. [Build it from source](#building-from-source), then run
-`Uni_0.1.0_x64-setup.exe` from `src-tauri/target/release/bundle/nsis`. The installer isn't code
-signed, so Windows SmartScreen may ask you to confirm the first time.
+Uni runs on Windows 10 and 11. Download
+[Uni-setup.exe](https://github.com/Dimzdom/Uni/releases/latest/download/Uni-setup.exe) and run it. It
+isn’t code signed, so if Windows SmartScreen appears, choose **More info**, then **Run anyway**.
+
+To open links in Uni, go to **Settings → Browsing → Make Uni default**, then press **Set default** in
+the Windows page that opens.
 
 ## Using Uni
 
@@ -153,6 +162,7 @@ cd Uni
 npm install
 npm run app      # development, with hot reload for the interface
 npm run bundle   # release build and installer
+npm run site     # the website, in site/
 ```
 
 Run the tests with `cargo test` in `src-tauri`. A development build started with `UNI_DATA_DIR`
@@ -172,6 +182,9 @@ positions over it.
 | `src-tauri/src/extensions.rs`, `store.js` | Chrome Web Store installs |
 | `src-tauri/src/mods.rs`, `mods/` | The mod loader and the bundled mods |
 | `src-tauri/src/market.rs` | The marketplace |
+| `src-tauri/src/default_browser.rs` | Registering as a browser |
+| `site/` | The website |
+| `.github/workflows/` | Builds the release installer and deploys the website |
 | `src-tauri/src/pip.rs` | Picture in picture |
 | `src-tauri/src/devtools.rs`, `window_state.rs` | Docked developer tools and window memory |
 

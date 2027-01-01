@@ -1,5 +1,6 @@
 mod adblock;
 mod data;
+mod default_browser;
 mod devtools;
 mod engine;
 mod extensions;
@@ -68,6 +69,8 @@ pub fn run() {
             market::market_list,
             market::market_install,
             market::mods_publish,
+            default_browser::default_status,
+            default_browser::default_request,
         ]);
 
     // Development builds can use a throwaway profile, alongside a running Uni.
@@ -99,6 +102,10 @@ pub fn run() {
             handler(invoke)
         })
         .setup(move |app| {
+            // Keeps Uni listed in Windows' default apps, with the right path after an update.
+            #[cfg(not(debug_assertions))]
+            let _ = default_browser::register();
+
             let dir = match &scratch {
                 Some(dir) => dir.clone(),
                 None => app.path().app_local_data_dir()?,
@@ -165,8 +172,18 @@ pub fn run() {
         .expect("error while running Uni");
 }
 
-fn web_arg(mut args: impl Iterator<Item = String>) -> Option<String> {
-    args.find(|a| a.starts_with("http://") || a.starts_with("https://"))
+/// A web address, or a local page that Windows asked Uni to open.
+fn web_arg(args: impl Iterator<Item = String>) -> Option<String> {
+    args.into_iter().find_map(|a| {
+        if a.starts_with("http://") || a.starts_with("https://") {
+            return Some(a);
+        }
+        let path = std::path::Path::new(&a);
+        let page = path.extension().is_some_and(|e| {
+            ["htm", "html", "shtml", "xhtml"].iter().any(|x| e.eq_ignore_ascii_case(x))
+        });
+        (page && path.is_file()).then(|| tauri::Url::from_file_path(path).ok().map(String::from))?
+    })
 }
 
 #[tauri::command]

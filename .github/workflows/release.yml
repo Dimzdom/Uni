@@ -1,0 +1,33 @@
+# Builds the installer people download, from a tag, on a clean machine.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      AWS_LC_SYS_PREBUILT_NASM: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: npx tauri build
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe Uni-setup.exe
+          gh release create "$GITHUB_REF_NAME" Uni-setup.exe --title "Uni ${GITHUB_REF_NAME#v}" \
+            --notes "Download Uni-setup.exe and run it. It isn't code signed, so if Windows SmartScreen appears, choose More info, then Run anyway."

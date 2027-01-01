@@ -9,6 +9,7 @@ import type { Extension } from './InstallDialog'
 import Passwords from './Passwords'
 import Mods from './Mods'
 import StarCard from './StarCard'
+import DefaultCard, { DefaultSetting, useIsDefault } from './DefaultCard'
 import OrbitMark, { Star } from './OrbitMark'
 import { ColorControls, LayoutControls, MaterialControls, NewTabControls, Switch, resetLook } from './Appearance'
 
@@ -80,9 +81,17 @@ function NewTab({ isPrivate, onSearch }: { isPrivate: boolean; onSearch: () => v
           ))}
         </nav>
       )}
-      {!isPrivate && <StarCard />}
+      {!isPrivate && <Prompt />}
     </div>
   )
+}
+
+/** One card at a time: being the default comes before asking for a star. */
+function Prompt() {
+  const isDefault = useIsDefault()
+  const { defaultAsk } = store.useStore().settings
+  if (isDefault === null) return null
+  return !isDefault && !defaultAsk.done && Date.now() >= defaultAsk.next ? <DefaultCard /> : <StarCard />
 }
 
 /** Uni's sky: the mark's orbit, very large and faint, among a few fixed stars. */
@@ -221,6 +230,7 @@ function SettingsPage({ initial = 'Appearance' }: { initial?: Section }) {
         {section === 'Browsing' && (
           <>
             <h2>Browsing</h2>
+            <DefaultSetting />
             <Switch label="Reopen tabs on startup" help="Off starts fresh each time. Favorites and pinned tabs always come back." checked={settings.restoreTabs} onChange={(restoreTabs) => store.setSettings({ restoreTabs })} />
             <label className="setting">
               <span>Search engine<small>Used by the address bar.</small></span>

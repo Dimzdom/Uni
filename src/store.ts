@@ -37,6 +37,7 @@ export interface Settings {
   pipSize: 'small' | 'medium' | 'large' | 'auto'
   pipButton: boolean
   star: { done: boolean; opened: number; next: number }
+  defaultAsk: { done: boolean; next: number }
 }
 export interface Saved {
   spaces: Space[]
@@ -102,6 +103,7 @@ const initial = (): State => ({
     cookies: false, allow: [], look: DEFAULT_LOOK, devDock: 'bottom', devSize: 0.4,
     restoreTabs: true, pipAuto: true, pipSize: 'medium', pipButton: true,
     star: { done: false, opened: 0, next: 0 },
+    defaultAsk: { done: false, next: 0 },
   },
   live: {},
   split: null,
