@@ -3,11 +3,17 @@ import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { FolderOpen, Plus, RotateCw, Upload } from 'lucide-react'
 import { useMods, type Mod, type ModSetting } from '../mods'
+import Dialog from './Dialog'
+import Marketplace, { Publish, reportMod } from './Market'
+import ModGuide from './ModGuide'
 
 export default function Mods() {
   const mods = useMods()
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [view, setView] = useState<'Installed' | 'Marketplace' | 'Guide'>('Installed')
+  const [naming, setNaming] = useState(false)
+  const [publishing, setPublishing] = useState<Mod | null>(null)
   const run = (command: string, args?: Record<string, unknown>) => {
     setMessage('')
     setError('')
@@ -22,22 +28,65 @@ export default function Mods() {
     <>
       <h2>Mods</h2>
       <p className="lede">Restyle Uni or change how websites look and behave. Ctrl+Shift+M turns them all off.</p>
-      <div className="actions">
-        <button className="primary" onClick={() => run('mods_create')}><Plus />Create a mod</button>
-        <button className="secondary" onClick={install}><Upload />Add from folder</button>
-        <button className="secondary" onClick={() => run('mods_open_folder')}><FolderOpen />Open mods folder</button>
-        <button className="secondary" onClick={() => run('mods_reload')}><RotateCw />Reload</button>
+      <div className="segmented views" role="tablist">
+        {(['Installed', 'Marketplace', 'Guide'] as const).map((name) => (
+          <button key={name} role="tab" aria-selected={name === view} aria-checked={name === view} onClick={() => setView(name)}>{name}</button>
+        ))}
       </div>
-      {message && <p className="callout" role="status">{message}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="cards">
-        {mods?.map((m) => <Card key={m.id} mod={m} run={run} />)}
-      </div>
+
+      {view === 'Installed' && (
+        <>
+          <div className="actions">
+            <button className="primary" onClick={() => setNaming(true)}><Plus />Create a mod</button>
+            <button className="secondary" onClick={install}><Upload />Add from folder</button>
+            <button className="secondary" onClick={() => run('mods_open_folder')}><FolderOpen />Open mods folder</button>
+            <button className="secondary" onClick={() => run('mods_reload')}><RotateCw />Reload</button>
+          </div>
+          {message && <p className="callout" role="status">{message}</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="cards">
+            {mods?.map((m) => <Card key={m.id} mod={m} run={run} publish={() => setPublishing(m)} />)}
+          </div>
+        </>
+      )}
+      {view === 'Marketplace' && <Marketplace installed={mods ?? []} />}
+      {view === 'Guide' && <ModGuide />}
+
+      {naming && <NewMod onClose={() => setNaming(false)} onDone={(name) => {
+        setNaming(false)
+        setMessage(`Created ${name}. Its folder is open: edit the files, then press Reload.`)
+      }} />}
+      {publishing && <Publish mod={publishing} onClose={() => setPublishing(null)} />}
     </>
   )
 }
 
-function Card({ mod, run }: { mod: Mod; run: (command: string, args?: Record<string, unknown>) => unknown }) {
+function NewMod({ onClose, onDone }: { onClose: () => void; onDone: (name: string) => void }) {
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const create = (e: React.FormEvent) => {
+    e.preventDefault()
+    invoke('mods_create', { name }).then(() => onDone(name.trim()), (err) => setError(String(err)))
+  }
+  return (
+    <Dialog label="Create a mod" onClose={onClose}>
+      <form onSubmit={create}>
+        <h2>Create a mod</h2>
+        <label className="field">
+          <span>Name</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus required maxLength={48} placeholder="Rounded tabs" />
+        </label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <footer>
+          <button type="button" className="secondary" onClick={onClose}>Cancel</button>
+          <button className="primary">Create mod</button>
+        </footer>
+      </form>
+    </Dialog>
+  )
+}
+
+function Card({ mod, run, publish }: { mod: Mod; run: (command: string, args?: Record<string, unknown>) => unknown; publish: () => void }) {
   const [asking, setAsking] = useState(false)
   const [removing, setRemoving] = useState(false)
   const everywhere = mod.sites.includes('*')
@@ -55,7 +104,7 @@ function Card({ mod, run }: { mod: Mod; run: (command: string, args?: Record<str
         <h3>{mod.name}</h3>
         <p>{mod.error ?? mod.description}</p>
         <small>
-          {mod.builtIn ? 'Comes with Uni' : [mod.author, mod.version && `version ${mod.version}`].filter(Boolean).join(', ') || 'Added by you'}
+          {mod.builtIn ? 'Comes with Uni' : mod.from ? `From the marketplace, by ${mod.from}` : [mod.author, mod.version && `version ${mod.version}`].filter(Boolean).join(', ') || 'Added by you'}
           {mod.sites.length > 0 && `. Changes ${where}.`}
         </small>
       </div>
@@ -78,6 +127,9 @@ function Card({ mod, run }: { mod: Mod; run: (command: string, args?: Record<str
       )}
       {!mod.builtIn && (
         <footer>
+          {mod.from
+            ? <button className="link" onClick={() => reportMod(mod.id)}>Report</button>
+            : !mod.error && <button className="link" onClick={publish}>Publish</button>}
           <button className="link" onMouseLeave={() => setRemoving(false)}
             onClick={() => (removing ? run('mods_remove', { id: mod.id }) : setRemoving(true))}>
             {removing ? 'Click again to delete its folder' : 'Remove'}

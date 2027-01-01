@@ -11,6 +11,9 @@
 
 ![Uni showing an article, with favorites, a folder and pinned tabs in the sidebar](docs/images/browsing.jpg)
 
+> **Help wanted:** Uni is Windows only, and we'd love a macOS version. If you have a Mac, or want to
+> contribute anything else, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Contents
 
 - [What you get](#what-you-get)
@@ -21,6 +24,7 @@
 - [Privacy and security](#privacy-and-security)
 - [Building from source](#building-from-source)
 - [How it works](#how-it-works)
+- [Contributing](#contributing)
 - [Limits](#limits)
 
 ## What you get
@@ -35,7 +39,7 @@ compiled, and the installer is only a few megabytes.
 | **Blocking built in** | Brave's filter engine with EasyList, EasyPrivacy and uBlock Origin's lists, including YouTube video ads. |
 | **Passwords** | An encrypted vault with CSV import and export, and an optional Windows PIN lock. |
 | **Picture in picture** | A playing video floats when you switch away, and comes back when you return. |
-| **Mods** | Restyle the browser or change websites, with a folder and a few lines of CSS or JavaScript. |
+| **Mods** | Restyle the browser or change websites. Write your own, or get them from the marketplace. |
 | **Appearance** | Any two colors, per space if you like. Mica, Mica Alt, Acrylic or solid, transparency, grain, layout and typeface. |
 | **Developer tools** | Docked inside the window, at the bottom or on the right. |
 
@@ -49,9 +53,13 @@ compiled, and the installer is only a few megabytes.
 | --- | --- |
 | ![Appearance settings with layout and color controls](docs/images/appearance.jpg) | ![Developer tools docked under a page](docs/images/devtools.jpg) |
 
-| Mods | Passwords |
+| Mods | Marketplace |
 | --- | --- |
-| ![The Mods settings with three mods](docs/images/mods.jpg) | ![The saved passwords list](docs/images/passwords.jpg) |
+| ![The installed mods list](docs/images/mods.jpg) | ![Downloading a mod, with its safety warning and report count](docs/images/marketplace.jpg) |
+
+| Passwords |
+| --- |
+| ![The saved passwords list](docs/images/passwords.jpg) |
 
 | First launch | Setup |
 | --- | --- |
@@ -106,18 +114,25 @@ Windows Hello before passwords are shown, changed or filled.
 ## Mods
 
 A mod is a folder with a `mod.json` and the files it names. It can restyle Uni (CSS only), change
-websites (CSS and JavaScript), and offer its own settings. Open **Settings → Mods** and choose
-**Create a mod** to get a starting point.
+websites (CSS and JavaScript), and offer its own settings. Everything is under **Settings → Mods**:
 
-Three come with Uni and double as examples: [Glow tabs](mods/glow-tabs),
-[Slim scrollbars](mods/slim-scrollbars) and [Reading time](mods/reading-time).
-The full guide is in [mods/README.md](mods/README.md).
+- **Installed:** turn mods on and off, change their settings, or **Create a mod** by giving it a name.
+- **Marketplace:** mods other people published to [Uni-Mods](https://github.com/Dimzdom/Uni-Mods).
+  Before downloading you see a warning, a link to the code, and how often the mod and its author have
+  been reported.
+- **Guide:** how to write one. The [full guide](https://github.com/Dimzdom/Uni-Mods/blob/main/GUIDE.md)
+  also covers publishing.
+
+To share a mod, press **Publish** on it, choose a username, add up to three pictures, and submit the
+issue Uni opens on GitHub. Your username is tied to your GitHub account and your PC.
 
 ## Privacy and security
 
 - History, sessions and passwords stay on your PC. Uni has no account, sync or telemetry of its own.
   Microsoft's WebView2 engine has its own behavior, including SmartScreen checks.
 - Search suggestions send what you type to Google, and can be switched off.
+- The marketplace is read from GitHub when you open it. Publishing makes your username, GitHub
+  account name and a one-way code for your PC public.
 - Filter lists are downloaded from their publishers and refreshed every four days.
 - Passwords are encrypted with Windows data protection for your account. There is no master password.
   The PIN lock is a screen in Uni, not extra encryption, so other programs running as you are not
@@ -156,8 +171,14 @@ positions over it.
 | `src-tauri/src/passwords.rs`, `passwords.js`, `hello.rs` | Vault, autofill and Windows Hello |
 | `src-tauri/src/extensions.rs`, `store.js` | Chrome Web Store installs |
 | `src-tauri/src/mods.rs`, `mods/` | The mod loader and the bundled mods |
+| `src-tauri/src/market.rs` | The marketplace |
 | `src-tauri/src/pip.rs` | Picture in picture |
 | `src-tauri/src/devtools.rs`, `window_state.rs` | Docked developer tools and window memory |
+
+## Contributing
+
+Bug reports, fixes and ideas are welcome, and a **macOS port** most of all.
+[CONTRIBUTING.md](CONTRIBUTING.md) says where to start.
 
 ## Limits
 

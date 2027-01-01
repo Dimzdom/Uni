@@ -465,3 +465,56 @@ article > h2 { font-size: 17px; font-weight: 600; margin: 34px 0 10px; }
 .mod .consent { margin: 4px 0 0; }
 .mod-settings { border-top: 1px solid var(--raise-2); margin-top: 6px; padding-top: 4px; }
 .mod-settings .well { width: 36px; }
+
+/* A row of actions that follows a setting needs room below the setting's rule. */
+.setting + .actions, .setting + .callout { margin-top: 20px; }
+.views { width: max-content; margin-bottom: 18px; }
+.views button { min-width: 104px; justify-content: center; }
+
+/* Dialog forms */
+.dialog.wide { width: min(520px, 100%); }
+.dialog .sub { color: var(--soft); font-size: 12px; margin: 2px 0 12px; }
+.dialog > p { margin-top: 10px; }
+.field { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+.field > input, .field textarea { font: inherit; color: inherit; width: 100%; border: 0; border-radius: 8px; background: var(--raise); padding: 8px 12px; resize: none; user-select: text; }
+.field > input[readonly] { color: var(--soft); }
+.field small { color: var(--soft); font-size: 12px; }
+.picks { display: flex; gap: 8px; }
+.picks > * { position: relative; width: 96px; height: 60px; flex: none; justify-content: center; border-radius: 8px; overflow: hidden; background: var(--raise); }
+.picks img { width: 100%; height: 100%; object-fit: cover; }
+.picks button .lucide { position: absolute; top: 4px; right: 4px; width: 14px; height: 14px; border-radius: 4px; background: var(--solid); }
+.add-picture { display: flex; align-items: center; }
+.add-picture:hover { background: var(--raise-2); }
+.add-picture input { position: absolute; inset: 0; opacity: 0; }
+.add-picture:focus-within { outline: 2px solid var(--accent); }
+.warning { margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, #f2a93b 14%, transparent); }
+.warning p + p { margin-top: 6px; }
+.warning .link, .dialog footer .report { gap: 6px; margin-top: 8px; }
+.dialog footer .report { margin: 0 auto 0 0; color: var(--soft); }
+.gallery { display: flex; gap: 8px; overflow-x: auto; margin: 4px 0 12px; }
+.gallery img { height: 190px; border-radius: 8px; flex: none; }
+
+/* Marketplace */
+.market { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 22px 16px; margin-top: 16px; }
+.tile { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-content: start; }
+article .tile, .tile { max-width: none; padding: 0; margin: 0; }
+.preview-image { grid-column: 1 / -1; aspect-ratio: 16 / 10; justify-content: center; border-radius: 12px; overflow: hidden; background: var(--raise); margin-bottom: 8px; }
+.preview-image img { width: 100%; height: 100%; object-fit: cover; }
+.preview-image .mark { width: 60%; opacity: 0.35; }
+.tile h3 { grid-column: 1; font-size: 14px; }
+.tile p { grid-column: 1; color: var(--soft); font-size: 12px; }
+.tile p .link { padding: 0; }
+.tile > .secondary { grid-column: 2; grid-row: 2 / 4; align-self: center; height: 30px; }
+.facts { display: flex; gap: 10px; flex-wrap: wrap; }
+.facts .warn { display: inline-flex; align-items: center; gap: 4px; color: #f2a93b; }
+.facts .lucide { width: 12px; height: 12px; }
+.by-author { display: flex; gap: 10px; align-items: center; margin-top: 14px; color: var(--soft); }
+
+/* Mod guide */
+.guide h3 { font-size: 14px; margin: 22px 0 6px; }
+.guide p { margin-bottom: 8px; color: var(--soft); }
+.guide b { color: var(--ink); font-weight: 500; }
+.guide code, .guide pre { font-family: 'Cascadia Mono', Consolas, monospace; font-size: 12px; color: var(--ink); user-select: text; }
+.guide code { overflow-wrap: anywhere; }
+.guide pre { padding: 14px; border-radius: 10px; background: var(--raise); overflow-x: auto; margin-bottom: 8px; }
+.guide .link { display: inline-flex; gap: 6px; margin-top: 10px; }

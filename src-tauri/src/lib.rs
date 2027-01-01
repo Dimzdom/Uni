@@ -4,6 +4,7 @@ mod devtools;
 mod engine;
 mod extensions;
 mod hello;
+mod market;
 mod mods;
 mod passwords;
 mod pip;
@@ -64,6 +65,9 @@ pub fn run() {
             mods::mods_remove,
             mods::mods_create,
             mods::mods_open_folder,
+            market::market_list,
+            market::market_install,
+            market::mods_publish,
         ]);
 
     // Development builds can use a throwaway profile, alongside a running Uni.

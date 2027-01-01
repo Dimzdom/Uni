@@ -25,6 +25,8 @@ export interface Mod {
   prefs: Record<string, string | number | boolean>
   sites: string[]
   scripts: boolean
+  /** The publisher, if it came from the marketplace. */
+  from?: string
   chromeCss?: string
   error?: string
 }

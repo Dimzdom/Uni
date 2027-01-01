@@ -100,6 +100,8 @@ pub struct Mod {
     /// Sites it changes; empty if it only restyles Uni.
     sites: Vec<String>,
     scripts: bool,
+    /// Who published it, if it came from the marketplace.
+    from: Option<String>,
     chrome_css: Option<String>,
     error: Option<String>,
 }
@@ -134,7 +136,7 @@ fn write_state(app: &AppHandle, state: &State) -> Result<(), String> {
     write_atomic(&app.state::<Data>().dir.join("mods.json"), &bytes).map_err(|e| e.to_string())
 }
 
-fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 48 && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
@@ -328,7 +330,7 @@ pub fn rebuild(app: &AppHandle) {
     }
 }
 
-fn changed(app: &AppHandle) {
+pub fn changed(app: &AppHandle) {
     rebuild(app);
     let _ = app.emit_to("ui", "mods", ());
 }
@@ -344,6 +346,7 @@ pub async fn mods_list(app: AppHandle) -> Vec<Mod> {
                 Ok(l) => {
                     let values = prefs(&l.manifest, state.prefs.get(&id));
                     Mod {
+                        from: origin(&app, &id),
                         enabled,
                         built_in,
                         prefs: values,
@@ -360,6 +363,7 @@ pub async fn mods_list(app: AppHandle) -> Vec<Mod> {
                     }
                 }
                 Err(error) => Mod {
+                    from: origin(&app, &id),
                     name: id.clone(),
                     id,
                     built_in,
@@ -428,22 +432,9 @@ pub async fn mods_install(app: AppHandle) -> Result<Option<String>, String> {
     if BUILT_IN.iter().any(|b| b.0 == id) {
         return Err("A mod that comes with Uni already has that name.".into());
     }
-    let to = root(&app).join(&id);
-    fs::create_dir_all(&to).map_err(|e| e.to_string())?;
-    let page = loaded.manifest.page.as_ref();
-    let files = [
-        Some("mod.json"),
-        loaded.manifest.chrome.as_deref(),
-        page.and_then(|p| p.css.as_deref()),
-        page.and_then(|p| p.js.as_deref()),
-    ];
-    for file in files.into_iter().flatten() {
-        let content = read_file(&from.join(file))?;
-        fs::write(to.join(file), content).map_err(|e| e.to_string())?;
-    }
-    let mut state = read_state(&app);
-    state.enabled.remove(&id);
-    write_state(&app, &state)?;
+    save(&app, &id, &loaded.manifest, |file| read_file(&from.join(file)))?;
+    // A copy you added yourself is yours again, whatever was there before.
+    let _ = fs::remove_file(root(&app).join(&id).join("origin.json"));
     changed(&app);
     Ok(Some(loaded.manifest.name))
 }
@@ -462,25 +453,107 @@ pub async fn mods_remove(app: AppHandle, id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// The files a manifest names, which are all that ever gets copied or shared.
+fn named(m: &Manifest) -> impl Iterator<Item = &str> {
+    let page = m.page.as_ref();
+    [
+        Some("mod.json"),
+        m.chrome.as_deref(),
+        page.and_then(|p| p.css.as_deref()),
+        page.and_then(|p| p.js.as_deref()),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// Put a checked mod's files in place, switched off.
+fn save(app: &AppHandle, id: &str, manifest: &Manifest, read: impl Fn(&str) -> Result<String, String>) -> Result<(), String> {
+    let files = named(manifest)
+        .map(|file| Ok((file, read(file)?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    let mut state = read_state(app);
+    state.enabled.remove(id);
+    write_state(app, &state)?;
+    let to = root(app).join(id);
+    fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+    for (file, content) in files {
+        fs::write(to.join(file), content).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn origin(app: &AppHandle, id: &str) -> Option<String> {
+    let bytes = fs::read(root(app).join(id).join("origin.json")).ok()?;
+    serde_json::from_slice::<Value>(&bytes).ok()?["author"].as_str().map(String::from)
+}
+
+/// Install from the marketplace. Everything fetched is checked like any other mod.
+pub fn install_remote(
+    app: &AppHandle,
+    id: &str,
+    author: &str,
+    fetch: impl Fn(&str) -> Result<String, String>,
+) -> Result<(), String> {
+    if !valid_id(id) || BUILT_IN.iter().any(|b| b.0 == id) {
+        return Err("A mod that comes with Uni already has that name.".into());
+    }
+    if root(app).join(id).exists() && origin(app, id).is_none() {
+        return Err("You already have a mod of your own with that name.".into());
+    }
+    // Fetch each file once, so what is checked is exactly what gets written.
+    let cache = std::cell::RefCell::new(HashMap::<String, String>::new());
+    let read = |file: &str| {
+        if let Some(found) = cache.borrow().get(file) {
+            return Ok(found.clone());
+        }
+        let content = fetch(file)?;
+        if content.len() as u64 > MAX_FILE {
+            return Err(format!("{file} is larger than 256 KB."));
+        }
+        cache.borrow_mut().insert(file.into(), content.clone());
+        Ok(content)
+    };
+    let loaded = parse(read)?;
+    save(app, id, &loaded.manifest, read)?;
+    let note = json!({ "author": author }).to_string();
+    fs::write(root(app).join(id).join("origin.json"), note).map_err(|e| e.to_string())
+}
+
+/// The files of one of your own mods, checked, ready to be published.
+pub fn files_to_share(app: &AppHandle, id: &str) -> Result<HashMap<String, String>, String> {
+    if !valid_id(id) || origin(app, id).is_some() || BUILT_IN.iter().any(|b| b.0 == id) {
+        return Err("Only mods you made can be published.".into());
+    }
+    let dir = root(app).join(id);
+    let loaded = parse(|file| read_file(&dir.join(file)))?;
+    named(&loaded.manifest)
+        .map(|file| Ok((file.to_string(), read_file(&dir.join(file))?)))
+        .collect()
+}
+
 /// Write a starter mod and open its folder.
 #[tauri::command]
-pub async fn mods_create(app: AppHandle) -> Result<(), String> {
+pub async fn mods_create(app: AppHandle, name: String) -> Result<(), String> {
+    let name = name.trim();
+    if name.chars().filter(|c| c.is_ascii_alphanumeric()).count() < 3 || name.len() > 48 {
+        return Err("Use a name with 3 to 48 characters.".into());
+    }
     let root = root(&app);
-    let id = (1..)
-        .map(|n| if n == 1 { "my-mod".to_string() } else { format!("my-mod-{n}") })
-        .find(|id| !root.join(id).exists())
-        .expect("a free folder name");
+    let id = slug(name);
+    if root.join(&id).exists() || BUILT_IN.iter().any(|b| b.0 == id) {
+        return Err(format!("You already have a mod called {name}."));
+    }
     let dir = root.join(&id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let manifest = json!({
-        "name": "My mod",
+        "name": name,
         "description": "Edit the files in this folder, then press Reload.",
         "author": "",
         "version": "1.0.0",
         "chrome": "chrome.css",
         "settings": [{ "id": "corners", "label": "Tab corners", "type": "slider", "default": 16, "min": 0, "max": 20, "unit": "px" }]
     });
-    let css = format!("/* Restyle Uni here. See mods/README.md in Uni's repository for the class names. */\n.tab,\n.htab {{\n  border-radius: var(--mod-{id}-corners);\n}}\n");
+    let css = format!("/* Restyle Uni here. Settings, Mods, Guide lists the class names and variables. */\n.tab,\n.htab {{\n  border-radius: var(--mod-{id}-corners);\n}}\n");
     fs::write(dir.join("mod.json"), serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?)
         .and_then(|_| fs::write(dir.join("chrome.css"), css))
         .map_err(|e| e.to_string())?;
