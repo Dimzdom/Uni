@@ -166,7 +166,7 @@ kbd { font: inherit; font-size: 11px; color: var(--soft); }
 .page { position: absolute; inset: 0; overflow-y: auto; container-type: size; }
 
 /* New tab */
-.newtab { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 28px; padding: 32px 24px; text-align: center; }
+.newtab { position: relative; isolation: isolate; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 28px; padding: 32px 24px; text-align: center; }
 .newtab header time { font-size: 64px; font-weight: 200; letter-spacing: -0.035em; line-height: 1; font-variant-numeric: tabular-nums; }
 .newtab header p { color: var(--soft); margin-top: 8px; font-size: 14px; }
 .private-note { display: flex; align-items: center; gap: 8px; color: var(--soft); }
@@ -439,3 +439,29 @@ article > h2 { font-size: 17px; font-weight: 600; margin: 34px 0 10px; }
 .add-login.edit { padding: 9px 0; border-bottom: 1px solid var(--raise); margin: 0; }
 .add-login.edit span { display: flex; gap: 6px; }
 @container (max-width: 820px) { .add-login { grid-template-columns: minmax(0, 1fr); } }
+
+/* New tab backdrop */
+.backdrop { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.backdrop::before {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(60% 55% at 50% 45%, color-mix(in srgb, var(--c1) 22%, transparent), transparent 70%),
+    radial-gradient(50% 60% at 88% 100%, color-mix(in srgb, var(--c2) 45%, transparent), transparent 70%);
+}
+.backdrop .mark { position: absolute; left: 50%; top: 46%; translate: -50% -50%; width: min(1100px, 125%); opacity: 0.13; }
+.backdrop span { position: absolute; display: block; opacity: 0.4; }
+.backdrop .sparkle { filter: none; }
+
+.star-card { position: fixed; z-index: 5; right: calc(var(--gap) + 18px); bottom: calc(var(--gap) + 18px); width: 290px; padding: 16px; border-radius: 14px; text-align: left; background: var(--solid); box-shadow: 0 16px 44px #0006, 0 0 0 1px var(--raise-2); animation: rise 0.25s 0.6s both; }
+.app.mirrored .star-card { right: calc(var(--side) + 18px); }
+.star-card p { color: var(--soft); margin: 4px 24px 14px 0; }
+.star-card > div { display: flex; gap: 6px; }
+.star-card .dismiss { position: absolute; top: 10px; right: 10px; }
+
+/* Mods */
+.cards section.mod { grid-template-columns: 1fr auto; }
+.mod h3 { font-size: 15px; }
+.mod .consent, .mod-settings, .cards .mod footer { grid-column: 1 / -1; }
+.mod .consent { margin: 4px 0 0; }
+.mod-settings { border-top: 1px solid var(--raise-2); margin-top: 6px; padding-top: 4px; }
+.mod-settings .well { width: 36px; }

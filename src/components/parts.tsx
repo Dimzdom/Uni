@@ -41,6 +41,13 @@ export function useDownloads() {
   return items
 }
 
+/** Pop the page's video out into its own window, or put it back. */
+export async function togglePip(id: string) {
+  if ((await invoke<string>('tab_pip', { id })) === 'none') {
+    window.dispatchEvent(new CustomEvent('uni-notice', { detail: 'No video found on this page.' }))
+  }
+}
+
 export function tabMenu(s: store.State, t: store.Tab): Menu['items'] {
   const live = s.live[t.id]
   return [
@@ -49,6 +56,7 @@ export function tabMenu(s: store.State, t: store.Tab): Menu['items'] {
     ['Duplicate', () => store.openTab(t.url, { private: t.private })],
     ['Copy link', () => void navigator.clipboard.writeText(t.url)],
     ['Open in split view', () => store.toggleSplit(t.id)],
+    ...(live ? [['Picture in picture', () => void togglePip(t.id)]] as Menu['items'] : []),
     ...(live ? [[live.muted ? 'Unmute' : 'Mute', () => void invoke('tab_action', { id: t.id, action: 'mute' })]] as Menu['items'] : []),
     null,
     // Favorites and pinned tabs stay where they are when closed; they only stop using memory.

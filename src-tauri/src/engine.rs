@@ -3,7 +3,7 @@
 use crate::{
     adblock,
     data::{self, Data, Download},
-    devtools, extensions, passwords,
+    devtools, extensions, mods, passwords, pip,
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use std::result::Result;
@@ -11,10 +11,13 @@ use serde::Deserialize;
 use serde_json::json;
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     rc::Rc,
-    sync::{atomic::Ordering, mpsc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Mutex,
+    },
     time::Duration,
 };
 use tauri::{
@@ -42,13 +45,17 @@ pub const STORE_HOST: &str = "chromewebstore.google.com";
 pub struct Engine {
     /// Serialises view creation so two layouts can't create the same tab twice.
     lock: Mutex<()>,
+    /// The tabs the user is looking at, whether or not something is drawn over them.
+    current: Mutex<HashSet<String>>,
+    minimized: AtomicBool,
 }
 
 thread_local! {
     // COM objects stay on the UI thread.
     static DOWNLOADS: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>> = Default::default();
-    // The YouTube script registered in each tab, so settings changes can replace it.
-    static SCRIPTS: RefCell<HashMap<String, String>> = Default::default();
+    // The changeable scripts registered in each tab (ad blocking, mods), so they can be
+    // replaced. The number drops late arrivals from an earlier replacement.
+    static SCRIPTS: RefCell<HashMap<String, (u64, Vec<String>)>> = Default::default();
 }
 
 #[derive(Deserialize)]
@@ -125,7 +132,9 @@ fn create_tab(app: &AppHandle, id: &str, url: String, private: bool) -> tauri::R
         if let Ok(core) = controller.CoreWebView2() {
             // Navigate only once the scripts are in place.
             let page = core.clone();
-            set_youtube_script(&core, label(&id), move || {
+            // A reopened tab reuses its name, but not the old view's scripts.
+            SCRIPTS.with(|s| s.borrow_mut().remove(&label(&id)));
+            set_scripts(&core, label(&id), move || {
                 let _ = page.Navigate(&HSTRING::from(url));
             });
         }
@@ -135,9 +144,22 @@ fn create_tab(app: &AppHandle, id: &str, url: String, private: bool) -> tauri::R
 
 /// The interface describes what should be on screen; everything else is hidden.
 #[tauri::command]
-pub async fn layout(app: AppHandle, views: Vec<View>, docks: Vec<devtools::Dock>) -> Result<(), String> {
+pub async fn layout(
+    app: AppHandle,
+    views: Vec<View>,
+    docks: Vec<devtools::Dock>,
+    current: Vec<String>,
+) -> Result<(), String> {
     let engine = app.state::<Engine>();
     let _guard = engine.lock.lock().unwrap_or_else(|e| e.into_inner());
+    let now: HashSet<String> = current.iter().map(|id| label(id)).collect();
+    let before = std::mem::replace(&mut *engine.current.lock().unwrap(), now.clone());
+    for name in now.difference(&before) {
+        auto_pip(&app, name, false);
+    }
+    for name in before.difference(&now) {
+        auto_pip(&app, name, true);
+    }
     for (name, view) in app.webviews() {
         if name.starts_with("tab-") && !views.iter().any(|v| label(&v.id) == name) {
             let _ = view.hide();
@@ -192,29 +214,103 @@ fn set_memory(app: &AppHandle, name: &str, visible: bool) {
     });
 }
 
-/// Swap in the YouTube script that matches the current ad settings.
-fn set_youtube_script(core: &ICoreWebView2, name: String, then: impl FnOnce() + 'static) {
-    if let Some(old) = SCRIPTS.with(|s| s.borrow_mut().remove(&name)) {
-        let _ = unsafe { core.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(old)) };
+/// Move a playing video into its own window when you look away, and back when you return.
+fn auto_pip(app: &AppHandle, name: &str, leaving: bool) {
+    if leaving && !pip::automatic() {
+        return;
     }
-    let Some(script) = adblock::youtube_script() else { return then() };
+    with_core(app, name, move |core, _| unsafe {
+        let script = if leaving { pip::enter_script() } else { pip::LEAVE_SCRIPT.into() };
+        pip::run(&core, &script, |_| {})
+    });
+}
+
+/// Minimizing the window counts as looking away.
+pub fn minimized(app: &AppHandle, now: bool) {
+    let engine = app.state::<Engine>();
+    if engine.minimized.swap(now, Ordering::SeqCst) != now {
+        let current = engine.current.lock().unwrap().clone();
+        for name in current {
+            auto_pip(app, &name, now);
+        }
+    }
+}
+
+/// The toolbar button: returns "in", "out" or "none" (no video) to the interface.
+#[tauri::command]
+pub async fn tab_pip(app: AppHandle, id: String) -> String {
+    let (tx, rx) = mpsc::channel::<String>();
+    with_core(&app, &label(&id), move |core, _| unsafe {
+        pip::run(&core, &pip::toggle_script(), move |value| {
+            let _ = tx.send(value.as_str().unwrap_or("none").to_string());
+        })
+    });
+    tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(3)).ok())
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| "none".into())
+}
+
+/// Hand every open tab the current ad-blocking and mod scripts.
+pub fn refresh_scripts(app: &AppHandle) {
+    for name in app.webviews().into_keys().filter(|n| n.starts_with("tab-")) {
+        let key = name.clone();
+        with_core(app, &name, move |core, _| {
+            set_scripts(&core, key, || {});
+            Ok(())
+        });
+    }
+}
+
+/// Replace a tab's changeable scripts, then call `then` once they are all in place.
+fn set_scripts(core: &ICoreWebView2, name: String, then: impl FnOnce() + 'static) {
+    let (generation, old) = SCRIPTS.with(|s| {
+        let mut all = s.borrow_mut();
+        let entry = all.entry(name.clone()).or_default();
+        entry.0 += 1;
+        (entry.0, std::mem::take(&mut entry.1))
+    });
+    for id in old {
+        let _ = unsafe { core.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(id)) };
+    }
+    let scripts: Vec<String> = adblock::youtube_script().into_iter().chain(mods::page_scripts()).collect();
+    if scripts.is_empty() {
+        return then();
+    }
+    let left = Rc::new(std::cell::Cell::new(scripts.len()));
     let then = Rc::new(RefCell::new(Some(then)));
-    let done = then.clone();
-    let added = unsafe {
-        core.AddScriptToExecuteOnDocumentCreated(
-            &HSTRING::from(script),
-            &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, id| {
-                SCRIPTS.with(|s| s.borrow_mut().insert(name, id));
-                if let Some(then) = done.borrow_mut().take() {
-                    then();
-                }
-                Ok(())
-            })),
-        )
+    let finish = move || {
+        left.set(left.get() - 1);
+        if left.get() == 0 {
+            if let Some(then) = then.borrow_mut().take() {
+                then();
+            }
+        }
     };
-    if added.is_err() {
-        if let Some(then) = then.borrow_mut().take() {
-            then();
+    for script in scripts {
+        let (name, view, done) = (name.clone(), core.clone(), finish.clone());
+        let added = unsafe {
+            core.AddScriptToExecuteOnDocumentCreated(
+                &HSTRING::from(script),
+                &AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, id| {
+                    let stale = SCRIPTS.with(|s| match s.borrow_mut().get_mut(&name) {
+                        Some(entry) if entry.0 == generation => {
+                            entry.1.push(id.clone());
+                            false
+                        }
+                        _ => true,
+                    });
+                    if stale {
+                        let _ = view.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(id));
+                    }
+                    done();
+                    Ok(())
+                })),
+            )
+        };
+        if added.is_err() {
+            finish.clone()();
         }
     }
 }
@@ -288,8 +384,15 @@ pub async fn tab_close(app: AppHandle, id: String) {
 #[tauri::command]
 pub async fn tab_sleep(app: AppHandle, id: String) {
     with_core(&app, &label(&id), |core, _| unsafe {
-        let core = core.cast::<ICoreWebView2_3>()?;
-        core.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(()))))
+        let page = core.clone();
+        // A video in picture in picture is still being watched, muted or not.
+        pip::run(&core, "!!document.pictureInPictureElement", move |floating| {
+            if floating != serde_json::Value::Bool(true) {
+                if let Ok(core) = page.cast::<ICoreWebView2_3>() {
+                    let _ = core.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(()))));
+                }
+            }
+        })
     });
 }
 
@@ -339,10 +442,15 @@ pub struct Prefs {
     adblock: bool,
     cookies: bool,
     allow: Vec<String>,
+    #[serde(rename = "pipAuto")]
+    pip_auto: bool,
+    #[serde(rename = "pipSize")]
+    pip_size: String,
 }
 
 #[tauri::command]
 pub async fn set_prefs(app: AppHandle, prefs: Prefs) {
+    pip::configure(prefs.pip_auto, &prefs.pip_size);
     let changed = adblock::configure(
         &app,
         adblock::Config {
@@ -352,13 +460,7 @@ pub async fn set_prefs(app: AppHandle, prefs: Prefs) {
         },
     );
     if changed {
-        for name in app.webviews().into_keys().filter(|n| n.starts_with("tab-")) {
-            let key = name.clone();
-            with_core(&app, &name, move |core, _| {
-                set_youtube_script(&core, key, || {});
-                Ok(())
-            });
-        }
+        refresh_scripts(&app);
     }
     app.set_theme(match prefs.theme.as_str() {
         "light" => Some(Theme::Light),
@@ -672,7 +774,7 @@ unsafe fn attach(
             let ours = ctrl
                 && !alt
                 && if shift {
-                    matches!(name.as_str(), "t" | "n" | "e" | "tab")
+                    matches!(name.as_str(), "t" | "n" | "e" | "m" | "tab")
                 } else {
                     "twlsdhje,\\123456789".contains(name.as_str()) || name == "tab"
                 };

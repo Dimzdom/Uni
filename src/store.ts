@@ -31,6 +31,12 @@ export interface Settings {
   /** Where developer tools dock, and how much of the page area they take. */
   devDock: 'bottom' | 'right'
   devSize: number
+  /** Bring back today's tabs on the next launch. Favorites and pinned tabs always return. */
+  restoreTabs: boolean
+  pipAuto: boolean
+  pipSize: 'small' | 'medium' | 'large' | 'auto'
+  pipButton: boolean
+  star: { done: boolean; opened: number; next: number }
 }
 export interface Saved {
   spaces: Space[]
@@ -94,6 +100,8 @@ const initial = (): State => ({
   settings: {
     theme: 'system', engine: 'google', suggestions: true, adblock: true, sleepMinutes: 10,
     cookies: false, allow: [], look: DEFAULT_LOOK, devDock: 'bottom', devSize: 0.4,
+    restoreTabs: true, pipAuto: true, pipSize: 'medium', pipButton: true,
+    star: { done: false, opened: 0, next: 0 },
   },
   live: {},
   split: null,
@@ -117,7 +125,12 @@ function set(patch: Partial<State>) {
 
 function save() {
   const { live: _l, split: _s, ready: _r, ...saved } = state
-  const tabs = saved.tabs.filter((t) => !t.private)
+  let tabs = saved.tabs.filter((t) => !t.private)
+  if (!saved.settings.restoreTabs) {
+    // Write only what should come back: favorites and pinned tabs, at their home address.
+    tabs = tabs.filter((t) => t.kind !== 'today').map((t) => ({ ...t, url: t.home ?? t.url }))
+    saved.active = {}
+  }
   invoke('save_state', { json: JSON.stringify({ ...saved, tabs }) }).catch(console.error)
 }
 
@@ -139,7 +152,8 @@ export async function hydrate() {
   } catch (e) {
     console.error('Could not restore the last session', e)
   }
-  set({ ready: true })
+  const { star } = state.settings
+  set({ ready: true, settings: { ...state.settings, star: { ...star, opened: star.opened + 1 } } })
   if (!activeTab()) openTab(NEW_TAB)
 }
 

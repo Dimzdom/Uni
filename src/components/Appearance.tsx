@@ -122,6 +122,7 @@ export function NewTabControls() {
   return (
     <>
       <Segmented label="Style" value={look.newTab} options={[['clean', 'Clean'], ['orbit', 'Orbit']]} onChange={(newTab) => setLook({ newTab })} />
+      {look.newTab === 'clean' && <Switch label="Uni backdrop" help="The orbit and stars behind the search bar." checked={look.backdrop} onChange={(backdrop) => setLook({ backdrop })} />}
       <Switch label="Clock and date" checked={look.clock} onChange={(clock) => setLook({ clock })} />
       <Switch label="24-hour time" checked={look.clock24} onChange={(clock24) => setLook({ clock24 })} />
       <Switch label="Animations" checked={look.motion} onChange={(motion) => setLook({ motion })} />

@@ -12,6 +12,7 @@ import InstallDialog, { type Extension } from './components/InstallDialog'
 import Pages from './components/Pages'
 import Onboarding from './components/Onboarding'
 import { applyLook } from './theme'
+import { useModStyles } from './mods'
 
 export interface Offer { site: string; username: string; update: boolean }
 
@@ -19,6 +20,7 @@ export interface Offer { site: string; username: string; update: boolean }
 const GAP = 8
 
 export default function App() {
+  useModStyles()
   const s = store.useStore()
   const tab = store.activeTab(s)
   const [command, setCommand] = useState<CommandMode | null>(null)
@@ -61,6 +63,7 @@ export default function App() {
       if (key === 't') store.reopen()
       if (key === 'n') store.openTab(store.NEW_TAB, { private: true })
       if (key === 'e') store.openTab('uni://extensions')
+      if (key === 'm') invoke('mods_disable_all').then(() => window.dispatchEvent(new CustomEvent('uni-notice', { detail: 'All mods are off.' })))
     } else if (key === 't') setCommand('new')
     else if (key === 'l') setCommand('current')
     else if (key === 'w') current && store.closeTab(current.id)
@@ -112,7 +115,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey) return
       const key = e.key.toLowerCase()
-      const ours = e.shiftKey ? ['t', 'n', 'e', 'tab'] : [...'twlsdhje,\\123456789', 'tab']
+      const ours = e.shiftKey ? ['t', 'n', 'e', 'm', 'tab'] : [...'twlsdhje,\\123456789', 'tab']
       if (ours.includes(key)) {
         e.preventDefault()
         shortcut(key, e.shiftKey)
@@ -122,7 +125,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [shortcut])
 
-  const { theme, adblock, cookies, allow, sleepMinutes } = s.settings
+  const { theme, adblock, cookies, allow, sleepMinutes, pipAuto, pipSize } = s.settings
   const dark = theme === 'dark' || (theme === 'system' && systemDark)
   const space = s.spaces.find((x) => x.id === s.spaceId)
   const colors: [string, string] = tab?.private ? ['#8a3ffc', '#35125e'] : space?.colors ?? [look.color, look.color2]
@@ -136,8 +139,14 @@ export default function App() {
   useLayoutEffect(() => applyLook(look, dark, colors), [look, dark, colors[0], colors[1]])
   useEffect(() => {
     if (!s.ready) return
-    invoke('set_prefs', { prefs: { theme, dark, material: look.material, adblock, cookies, allow } })
-  }, [s.ready, theme, dark, look.material, adblock, cookies, allow])
+    invoke('set_prefs', { prefs: { theme, dark, material: look.material, adblock, cookies, allow, pipAuto, pipSize } })
+  }, [s.ready, theme, dark, look.material, adblock, cookies, allow, pipAuto, pipSize])
+
+  useEffect(() => {
+    const show = (e: Event) => setNotice({ text: (e as CustomEvent<string>).detail })
+    window.addEventListener('uni-notice', show)
+    return () => window.removeEventListener('uni-notice', show)
+  }, [])
 
   // Background tabs go to sleep after a while.
   useEffect(() => {
@@ -217,10 +226,12 @@ export default function App() {
       x: page.x + page.w - 372, y: page.y, w: 372, h: page.h, radius: look.radius,
     })
   }
-  const signature = JSON.stringify([views, dev.docks])
+  // The tabs being looked at, even while a menu hides them. Leaving one can pop its video out.
+  const current = setup ? [] : shown.map((t) => t.id)
+  const signature = JSON.stringify([views, dev.docks, current])
   useEffect(() => {
     if (!s.ready) return
-    invoke('layout', { views, docks: dev.docks }).then(
+    invoke('layout', { views, docks: dev.docks, current }).then(
       () => shown.forEach((t) => !store.get().live[t.id] && store.patchLive(t.id, {})),
       (e) => setNotice({ text: `Couldn't show the page: ${e}` }),
     )

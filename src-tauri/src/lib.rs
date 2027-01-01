@@ -4,7 +4,9 @@ mod devtools;
 mod engine;
 mod extensions;
 mod hello;
+mod mods;
 mod passwords;
+mod pip;
 mod window_state;
 
 use tauri::{
@@ -52,6 +54,16 @@ pub fn run() {
             passwords::pw_lock,
             passwords::pw_set_pin,
             devtools::devtools_close,
+            engine::tab_pip,
+            mods::mods_list,
+            mods::mods_set,
+            mods::mods_pref,
+            mods::mods_disable_all,
+            mods::mods_reload,
+            mods::mods_install,
+            mods::mods_remove,
+            mods::mods_create,
+            mods::mods_open_folder,
         ]);
 
     // Development builds can use a throwaway profile, alongside a running Uni.
@@ -92,6 +104,7 @@ pub fn run() {
             app.manage(passwords::Vault::open(&store));
             app.manage(store);
             app.manage(engine::Engine::default());
+            mods::rebuild(app.handle());
 
             let window = WindowBuilder::new(app, "main")
                 .title("Uni")
@@ -133,6 +146,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
+            // Restoring doesn't always report a resize, but it does bring focus.
+            WindowEvent::Resized(_) | WindowEvent::Focused(_) if window.label() == "main" => {
+                engine::minimized(window.app_handle(), window.is_minimized().unwrap_or(false));
+            }
             WindowEvent::CloseRequested { .. } if window.label() == "main" => {
                 window_state::save(window);
                 window.state::<data::Data>().flush();

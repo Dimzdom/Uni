@@ -68,6 +68,7 @@ unsafe extern "system" fn on_window(
     let id = hwnd.0 as isize;
     let mut docked = DOCKED.lock().unwrap_or_else(|e| e.into_inner());
     if event == EVENT_OBJECT_DESTROY {
+        crate::pip::window_closed(id);
         if docked.remove(&id) {
             let _ = app.emit_to("ui", "devtools-closed", id);
         }
@@ -84,6 +85,8 @@ unsafe extern "system" fn on_window(
     let mut title = [0u16; 16];
     let len = GetWindowTextW(hwnd, &mut title) as usize;
     if !String::from_utf16_lossy(&title[..len]).starts_with("DevTools") {
+        drop(docked);
+        crate::pip::size_window(hwnd);
         return;
     }
     let Some(main) = app.get_window("main").and_then(|w| w.hwnd().ok()) else { return };

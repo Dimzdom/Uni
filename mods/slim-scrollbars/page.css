@@ -1,0 +1,4 @@
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--mod-color) transparent;
+}

@@ -1,21 +1,94 @@
-<img src="assets/logo.png" width="96" alt="">
+<p align="center">
+  <img src="assets/logo.png" width="112" alt="Uni logo">
+</p>
 
-# Uni
+<h1 align="center">Uni</h1>
 
-A Chromium browser for Windows with vertical or horizontal tabs on Mica, built with Tauri, Rust and React.
-It uses the WebView2 runtime that ships with Windows, so no Chromium source is ever downloaded or compiled.
+<p align="center">
+  A calm, fast browser for Windows that you can make your own.<br>
+  Chromium inside, Mica outside, built with Tauri, Rust and React.
+</p>
 
-## Run it
+![Uni showing an article, with favorites, a folder and pinned tabs in the sidebar](docs/images/browsing.jpg)
 
-```
-npm install
-npm run app      # development, hot reload for the interface
-npm run bundle   # release build and installer in src-tauri/target/release/bundle/nsis
-```
+## Contents
 
-Needs Node, Rust and the Visual Studio C++ build tools.
+- [What you get](#what-you-get)
+- [Screenshots](#screenshots)
+- [Install](#install)
+- [Using Uni](#using-uni)
+- [Mods](#mods)
+- [Privacy and security](#privacy-and-security)
+- [Building from source](#building-from-source)
+- [How it works](#how-it-works)
+- [Limits](#limits)
 
-## Shortcuts
+## What you get
+
+Uni uses the WebView2 engine that ships with Windows, so no Chromium source is downloaded or
+compiled, and the installer is only a few megabytes.
+
+| | |
+| --- | --- |
+| **Tabs your way** | Vertical or horizontal, with spaces, folders, pinned tabs, favorites and split view. |
+| **Chrome Web Store** | Install extensions with the “Add to Uni” button. |
+| **Blocking built in** | Brave's filter engine with EasyList, EasyPrivacy and uBlock Origin's lists, including YouTube video ads. |
+| **Passwords** | An encrypted vault with CSV import and export, and an optional Windows PIN lock. |
+| **Picture in picture** | A playing video floats when you switch away, and comes back when you return. |
+| **Mods** | Restyle the browser or change websites, with a folder and a few lines of CSS or JavaScript. |
+| **Appearance** | Any two colors, per space if you like. Mica, Mica Alt, Acrylic or solid, transparency, grain, layout and typeface. |
+| **Developer tools** | Docked inside the window, at the bottom or on the right. |
+
+## Screenshots
+
+| New tab | Horizontal tabs |
+| --- | --- |
+| ![New tab page with the clock, search bar and favorites over Uni's orbit](docs/images/newtab.jpg) | ![Tabs across the top of the window](docs/images/horizontal.jpg) |
+
+| Appearance | Developer tools |
+| --- | --- |
+| ![Appearance settings with layout and color controls](docs/images/appearance.jpg) | ![Developer tools docked under a page](docs/images/devtools.jpg) |
+
+| Mods | Passwords |
+| --- | --- |
+| ![The Mods settings with three mods](docs/images/mods.jpg) | ![The saved passwords list](docs/images/passwords.jpg) |
+
+| First launch | Setup |
+| --- | --- |
+| ![Welcome screen](docs/images/welcome.jpg) | ![Choosing colors during setup, with a live preview](docs/images/setup.jpg) |
+
+## Install
+
+Uni runs on Windows 10 and 11. [Build it from source](#building-from-source), then run
+`Uni_0.1.0_x64-setup.exe` from `src-tauri/target/release/bundle/nsis`. The installer isn't code
+signed, so Windows SmartScreen may ask you to confirm the first time.
+
+## Using Uni
+
+### Tabs and spaces
+
+- **Favorites** (the tiles at the top) are shared by every space. **Pinned tabs** belong to one space
+  and can be grouped into folders. Everything else is for today.
+- Closing a favorite or pinned tab keeps it in place and frees its memory. A dot marks the ones that
+  are open.
+- Drag tabs between sections to favorite or pin them.
+- **Settings → Browsing → Reopen tabs on startup** decides whether today's tabs return.
+- Background tabs go to sleep after a while to save memory.
+
+### Picture in picture
+
+Use the button in the address bar, or a tab's right-click menu. With **Automatic** on, a video with
+sound pops out when you switch tabs or minimize, and returns when you come back. Drag the window's
+edges to resize it, and pick its starting size in **Settings → Browsing**.
+
+### Passwords
+
+Uni offers to save logins, and fills them when you click a sign-in box. Manage them under
+**Settings → Passwords**. Import a CSV from Chrome, Edge, Firefox, Bitwarden, LastPass or 1Password,
+or export one. CSV files are plain text, so delete them afterwards. **Require Windows PIN** asks
+Windows Hello before passwords are shown, changed or filled.
+
+### Keyboard shortcuts
 
 | Keys | Action |
 | --- | --- |
@@ -27,47 +100,75 @@ Needs Node, Rust and the Visual Studio C++ build tools.
 | Ctrl+D | Pin or unpin |
 | Ctrl+\ | Split view |
 | Ctrl+H, Ctrl+J, Ctrl+Shift+E, Ctrl+, | History, downloads, extensions, settings |
+| Ctrl+Shift+M | Turn all mods off |
 | Ctrl+F, Ctrl+P, Ctrl+R, F12 | Find, print, reload, developer tools |
 
-## Features
+## Mods
 
-- **Tabs:** vertical or horizontal, with spaces, folders, pinned tabs, favorites and split view.
-  Closing a favorite or pinned tab keeps it in place and frees its memory.
-- **Developer tools:** docked inside the window, at the bottom or on the right.
-- **Window:** reopens at the size and place you left it, maximized if it was.
-- **Extensions:** install from the Chrome Web Store with "Add to Uni".
-- **Passwords:** stored in Uni's own vault, encrypted with Windows data protection for your account.
-  View, edit and delete them under Settings, Passwords. Import a CSV from Chrome, Edge, Firefox,
-  Bitwarden, LastPass or 1Password, or export one. CSV files are plain text, so delete them afterwards.
-  An optional lock asks for your Windows PIN (Windows Hello) before passwords are shown, changed or filled.
-- **Blocking:** Brave's filter engine with EasyList, EasyPrivacy and uBlock Origin's lists (refreshed
-  every four days), plus a YouTube module. The shield in the address bar switches it off per site.
-- **Appearance:** any two colors, per space if you like, Mica / Mica Alt / Acrylic / solid,
-  transparency, grain and grain size, sidebar side and width, spacing, corners and typeface.
+A mod is a folder with a `mod.json` and the files it names. It can restyle Uni (CSS only), change
+websites (CSS and JavaScript), and offer its own settings. Open **Settings → Mods** and choose
+**Create a mod** to get a starting point.
 
-## Layout
+Three come with Uni and double as examples: [Glow tabs](mods/glow-tabs),
+[Slim scrollbars](mods/slim-scrollbars) and [Reading time](mods/reading-time).
+The full guide is in [mods/README.md](mods/README.md).
 
-- `src/` — interface: `store.ts` (tabs, spaces, folders), `theme.ts` (appearance), `App.tsx`, `components/`
-- `src-tauri/src/engine.rs` — one WebView2 view per tab and the events from it
-- `src-tauri/src/adblock.rs`, `youtube.js` — blocking
-- `src-tauri/src/passwords.rs`, `passwords.js`, `hello.rs` — vault, autofill and Windows Hello
-- `src-tauri/src/devtools.rs`, `window_state.rs` — docked developer tools and window memory
-- `src-tauri/src/extensions.rs`, `store.js` — Chrome Web Store installs
+## Privacy and security
+
+- History, sessions and passwords stay on your PC. Uni has no account, sync or telemetry of its own.
+  Microsoft's WebView2 engine has its own behavior, including SmartScreen checks.
+- Search suggestions send what you type to Google, and can be switched off.
+- Filter lists are downloaded from their publishers and refreshed every four days.
+- Passwords are encrypted with Windows data protection for your account. There is no master password.
+  The PIN lock is a screen in Uni, not extra encryption, so other programs running as you are not
+  held back by it.
+- The interface runs in its own browser profile, so websites and extensions can't call into it.
+- Mods can't run code in Uni's interface, and their styles can't load anything from the network.
+  A mod with page scripts can read and change the sites it matches, including what you type there.
+  Only add mods you trust.
+
+## Building from source
+
+You need [Node.js](https://nodejs.org), [Rust](https://rustup.rs) and the Visual Studio C++ build
+tools. WebView2 is already part of current Windows.
+
+```
+git clone https://github.com/Dimzdom/Uni.git
+cd Uni
+npm install
+npm run app      # development, with hot reload for the interface
+npm run bundle   # release build and installer
+```
 
 Run the tests with `cargo test` in `src-tauri`. A development build started with `UNI_DATA_DIR`
 set uses that folder instead of your real profile.
 
+## How it works
+
+The window holds one small webview for Uni's own interface and one WebView2 view per tab, which Rust
+positions over it.
+
+| Path | What's there |
+| --- | --- |
+| `src/` | The interface: `store.ts` (tabs, spaces, settings), `theme.ts`, `App.tsx`, `components/` |
+| `src-tauri/src/engine.rs` | Tab views and the events from them |
+| `src-tauri/src/adblock.rs`, `youtube.js` | Blocking |
+| `src-tauri/src/passwords.rs`, `passwords.js`, `hello.rs` | Vault, autofill and Windows Hello |
+| `src-tauri/src/extensions.rs`, `store.js` | Chrome Web Store installs |
+| `src-tauri/src/mods.rs`, `mods/` | The mod loader and the bundled mods |
+| `src-tauri/src/pip.rs` | Picture in picture |
+| `src-tauri/src/devtools.rs`, `window_state.rs` | Docked developer tools and window memory |
+
 ## Limits
 
+- Windows only, with no sync between devices.
 - Extensions have no native toolbar. Their popups open in a side panel and can't tell which tab
   you're on, so per-site buttons inside a popup don't work. Content scripts run normally.
 - Extensions installed from the store don't update themselves.
-- Logins inside embedded frames aren't filled. There is no master password: with the PIN lock off,
-  anyone using your unlocked Windows account can view saved passwords. The lock is a screen in Uni,
-  not extra encryption, so other programs running as you are not held back by it.
+- Logins and videos inside embedded frames aren't filled or popped out.
 - YouTube changes its ads often, so that module may need updating.
-- No account sync. Windows only.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Filter lists are downloaded at run time and keep their own licenses.
+[MIT](LICENSE). Filter lists are downloaded at run time and keep their own licenses. Wikipedia text
+and images in the screenshots belong to their authors, under their Creative Commons licenses.

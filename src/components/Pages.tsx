@@ -7,6 +7,8 @@ import Favicon from './Favicon'
 import { DownloadRow, useDownloads } from './parts'
 import type { Extension } from './InstallDialog'
 import Passwords from './Passwords'
+import Mods from './Mods'
+import StarCard from './StarCard'
 import OrbitMark, { Star } from './OrbitMark'
 import { ColorControls, LayoutControls, MaterialControls, NewTabControls, Switch, resetLook } from './Appearance'
 
@@ -39,6 +41,7 @@ function NewTab({ isPrivate, onSearch }: { isPrivate: boolean; onSearch: () => v
   )
   return (
     <div className={`newtab ${look.newTab}`}>
+      {!orbit && look.backdrop && <Backdrop />}
       {look.clock && (
         <header>
           <time>{now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !look.clock24 })}</time>
@@ -77,6 +80,21 @@ function NewTab({ isPrivate, onSearch }: { isPrivate: boolean; onSearch: () => v
           ))}
         </nav>
       )}
+      {!isPrivate && <StarCard />}
+    </div>
+  )
+}
+
+/** Uni's sky: the mark's orbit, very large and faint, among a few fixed stars. */
+function Backdrop() {
+  // Positions in percent, and size in pixels.
+  const stars = [[8, 18, 9], [17, 71, 5], [26, 34, 4], [33, 86, 7], [44, 11, 5], [61, 80, 4], [68, 16, 8], [77, 61, 5], [86, 29, 4], [91, 78, 10], [13, 48, 3], [82, 9, 3]]
+  return (
+    <div className="backdrop" aria-hidden="true">
+      <OrbitMark />
+      {stars.map(([x, y, size]) => (
+        <span key={`${x}-${y}`} style={{ left: `${x}%`, top: `${y}%`, width: size * 2, height: size * 2 }}><Star /></span>
+      ))}
     </div>
   )
 }
@@ -170,7 +188,7 @@ function Extensions() {
   )
 }
 
-const SECTIONS = ['Appearance', 'Browsing', 'Privacy', 'Passwords'] as const
+const SECTIONS = ['Appearance', 'Browsing', 'Privacy', 'Passwords', 'Mods'] as const
 type Section = (typeof SECTIONS)[number]
 
 function SettingsPage({ initial = 'Appearance' }: { initial?: Section }) {
@@ -203,6 +221,7 @@ function SettingsPage({ initial = 'Appearance' }: { initial?: Section }) {
         {section === 'Browsing' && (
           <>
             <h2>Browsing</h2>
+            <Switch label="Reopen tabs on startup" help="Off starts fresh each time. Favorites and pinned tabs always come back." checked={settings.restoreTabs} onChange={(restoreTabs) => store.setSettings({ restoreTabs })} />
             <label className="setting">
               <span>Search engine<small>Used by the address bar.</small></span>
               <select value={settings.engine} onChange={(e) => store.setSettings({ engine: e.target.value as store.Settings['engine'] })}>
@@ -220,6 +239,16 @@ function SettingsPage({ initial = 'Appearance' }: { initial?: Section }) {
               <span>Welcome tour<small>Go through first-time setup again.</small></span>
               <button className="secondary" onClick={store.restartSetup}>Run setup</button>
             </div>
+
+            <h2>Picture in picture</h2>
+            <Switch label="Automatic" help="A playing video floats when you switch tabs or minimize, and returns when you come back." checked={settings.pipAuto} onChange={(pipAuto) => store.setSettings({ pipAuto })} />
+            <label className="setting">
+              <span>Starting size<small>Drag the edges of the video window to resize it at any time.</small></span>
+              <select value={settings.pipSize} onChange={(e) => store.setSettings({ pipSize: e.target.value as store.Settings['pipSize'] })}>
+                <option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option><option value="auto">Engine default</option>
+              </select>
+            </label>
+            <Switch label="Button in the address bar" help="Also in each tab’s right-click menu." checked={settings.pipButton} onChange={(pipButton) => store.setSettings({ pipButton })} />
           </>
         )}
 
@@ -246,6 +275,7 @@ function SettingsPage({ initial = 'Appearance' }: { initial?: Section }) {
         )}
 
         {section === 'Passwords' && <Passwords />}
+        {section === 'Mods' && <Mods />}
       </article>
     </div>
   )

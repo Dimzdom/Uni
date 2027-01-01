@@ -1,9 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
-import { ArrowLeft, ArrowRight, Columns2, Link, Lock, PanelLeft, Pin, RotateCw, X, TriangleAlert, VenetianMask, ShieldCheck, ShieldOff } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Columns2, Link, Lock, PanelLeft, PictureInPicture2, Pin, RotateCw, X, TriangleAlert, VenetianMask, ShieldCheck, ShieldOff } from 'lucide-react'
 import { useState } from 'react'
 import * as store from '../store'
 import WindowButtons from './WindowButtons'
-import { PanelButtons, type ChromeProps } from './parts'
+import { PanelButtons, togglePip, type ChromeProps } from './parts'
 
 type Props = Pick<ChromeProps, 'panel' | 'setPanel' | 'notice'> & { onAddress: () => void; horizontal: boolean }
 
@@ -55,6 +55,9 @@ export default function TopBar({ onAddress, horizontal, panel, setPanel, notice 
                 {allowed ? <ShieldOff /> : <ShieldCheck />}
                 {!allowed && !!live?.blocked && <small>{live.blocked > 99 ? '99+' : live.blocked}</small>}
               </button>
+            )}
+            {s.settings.pipButton && (
+              <button title="Picture in picture" onClick={() => togglePip(tab.id)}><PictureInPicture2 /></button>
             )}
             <button title={copied ? 'Copied' : 'Copy link'} className={copied ? 'on' : ''} onClick={() => {
               navigator.clipboard.writeText(tab.url)

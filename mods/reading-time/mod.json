@@ -1,0 +1,8 @@
+{
+  "name": "Reading time",
+  "description": "Shows how long a Wikipedia article takes to read.",
+  "author": "Uni",
+  "version": "1.0.0",
+  "page": { "matches": ["wikipedia.org"], "js": "page.js" },
+  "settings": [{ "id": "speed", "label": "Words per minute", "type": "slider", "default": 230, "min": 100, "max": 500, "step": 10 }]
+}

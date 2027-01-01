@@ -1,0 +1,8 @@
+{
+  "name": "Slim scrollbars",
+  "description": "Thin, quiet scrollbars on every website.",
+  "author": "Uni",
+  "version": "1.0.0",
+  "page": { "matches": ["*"], "css": "page.css" },
+  "settings": [{ "id": "color", "label": "Color", "type": "color", "default": "#8b7bd8" }]
+}
