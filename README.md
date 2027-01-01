@@ -80,6 +80,9 @@ isn’t code signed, so if Windows SmartScreen appears, choose **More info**, th
 To open links in Uni, go to **Settings → Browsing → Make Uni default**, then press **Set default** in
 the Windows page that opens.
 
+Uni keeps itself up to date: it downloads new releases from GitHub, checks their signature, and shows
+an **Update** button when one is ready. You can turn this off under **Settings → Browsing**.
+
 ## Using Uni
 
 ### Tabs and spaces
@@ -142,6 +145,8 @@ issue Uni opens on GitHub. Your username is tied to your GitHub account and your
 - Search suggestions send what you type to Google, and can be switched off.
 - The marketplace is read from GitHub when you open it. Publishing makes your username, GitHub
   account name and a one-way code for your PC public.
+- With automatic updates on, Uni asks GitHub for the latest release when it starts and every few
+  hours.
 - Filter lists are downloaded from their publishers and refreshed every four days.
 - Passwords are encrypted with Windows data protection for your account. There is no master password.
   The PIN lock is a screen in Uni, not extra encryption, so other programs running as you are not
@@ -183,10 +188,18 @@ positions over it.
 | `src-tauri/src/mods.rs`, `mods/` | The mod loader and the bundled mods |
 | `src-tauri/src/market.rs` | The marketplace |
 | `src-tauri/src/default_browser.rs` | Registering as a browser |
+| `src-tauri/src/updater.rs` | Signed updates from GitHub releases |
 | `site/` | The website |
 | `.github/workflows/` | Builds the release installer and deploys the website |
 | `src-tauri/src/pip.rs` | Picture in picture |
 | `src-tauri/src/devtools.rs`, `window_state.rs` | Docked developer tools and window memory |
+
+## Releasing
+
+Set the same version in `src-tauri/tauri.conf.json`, `Cargo.toml` and `package.json`, commit, then push
+a matching tag such as `v0.3.0`. The release workflow builds and signs the installer with the
+`TAURI_SIGNING_PRIVATE_KEY` secret. A fork needs its own key (`npx tauri signer generate`) and its own
+`pubkey` and `endpoints` in `tauri.conf.json`.
 
 ## Contributing
 

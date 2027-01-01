@@ -9,6 +9,7 @@ import type { Extension } from './InstallDialog'
 import Passwords from './Passwords'
 import Mods from './Mods'
 import StarCard from './StarCard'
+import UpdateSetting from './UpdateSetting'
 import DefaultCard, { DefaultSetting, useIsDefault } from './DefaultCard'
 import OrbitMark, { Star } from './OrbitMark'
 import { ColorControls, LayoutControls, MaterialControls, NewTabControls, Switch, resetLook } from './Appearance'
@@ -231,6 +232,7 @@ function SettingsPage({ initial = 'Appearance' }: { initial?: Section }) {
           <>
             <h2>Browsing</h2>
             <DefaultSetting />
+            <UpdateSetting />
             <Switch label="Reopen tabs on startup" help="Off starts fresh each time. Favorites and pinned tabs always come back." checked={settings.restoreTabs} onChange={(restoreTabs) => store.setSettings({ restoreTabs })} />
             <label className="setting">
               <span>Search engine<small>Used by the address bar.</small></span>

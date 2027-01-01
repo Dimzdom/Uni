@@ -13,6 +13,7 @@ import Pages from './components/Pages'
 import Onboarding from './components/Onboarding'
 import { applyLook } from './theme'
 import { useModStyles } from './mods'
+import { useAutoUpdate } from './update'
 
 export interface Offer { site: string; username: string; update: boolean }
 
@@ -22,6 +23,7 @@ const GAP = 8
 export default function App() {
   useModStyles()
   const s = store.useStore()
+  useAutoUpdate(s.ready && s.settings.autoUpdate)
   const tab = store.activeTab(s)
   const [command, setCommand] = useState<CommandMode | null>(null)
   const [review, setReview] = useState<Extension | null>(null)

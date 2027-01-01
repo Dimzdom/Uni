@@ -38,6 +38,7 @@ export interface Settings {
   pipButton: boolean
   star: { done: boolean; opened: number; next: number }
   defaultAsk: { done: boolean; next: number }
+  autoUpdate: boolean
 }
 export interface Saved {
   spaces: Space[]
@@ -104,6 +105,7 @@ const initial = (): State => ({
     restoreTabs: true, pipAuto: true, pipSize: 'medium', pipButton: true,
     star: { done: false, opened: 0, next: 0 },
     defaultAsk: { done: false, next: 0 },
+    autoUpdate: true,
   },
   live: {},
   split: null,

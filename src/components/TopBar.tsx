@@ -1,14 +1,16 @@
 import { invoke } from '@tauri-apps/api/core'
-import { ArrowLeft, ArrowRight, Columns2, Link, Lock, PanelLeft, PictureInPicture2, Pin, RotateCw, X, TriangleAlert, VenetianMask, ShieldCheck, ShieldOff } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Columns2, Download, Link, Lock, PanelLeft, PictureInPicture2, Pin, RotateCw, X, TriangleAlert, VenetianMask, ShieldCheck, ShieldOff } from 'lucide-react'
 import { useState } from 'react'
 import * as store from '../store'
 import WindowButtons from './WindowButtons'
+import { installUpdate, useUpdate } from '../update'
 import { PanelButtons, togglePip, type ChromeProps } from './parts'
 
 type Props = Pick<ChromeProps, 'panel' | 'setPanel' | 'notice'> & { onAddress: () => void; horizontal: boolean }
 
 export default function TopBar({ onAddress, horizontal, panel, setPanel, notice }: Props) {
   const s = store.useStore()
+  const update = useUpdate()
   const tab = store.activeTab(s)
   const live = tab ? s.live[tab.id] : undefined
   const web = !!tab && !store.isPage(tab.url)
@@ -73,6 +75,9 @@ export default function TopBar({ onAddress, horizontal, panel, setPanel, notice 
 
       <div className="window">
         {horizontal && notice && <span className="bar-notice" role="status">{notice.text}</span>}
+        {update.ready && (
+          <button className="update-ready" title={`Restart to update to Uni ${update.ready}`} onClick={installUpdate}><Download />Update</button>
+        )}
         <button title="Split view (Ctrl+\\)" className={s.split ? 'on' : ''} disabled={!web} onClick={() => store.toggleSplit()}><Columns2 /></button>
         {horizontal ? (
           <>

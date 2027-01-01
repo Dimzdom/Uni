@@ -9,6 +9,7 @@ mod market;
 mod mods;
 mod passwords;
 mod pip;
+mod updater;
 mod window_state;
 
 use tauri::{
@@ -71,6 +72,8 @@ pub fn run() {
             market::mods_publish,
             default_browser::default_status,
             default_browser::default_request,
+            updater::update_check,
+            updater::update_install,
         ]);
 
     // Development builds can use a throwaway profile, alongside a running Uni.
@@ -93,6 +96,8 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::Pending::default())
         // Web pages and extensions must never reach app commands.
         .invoke_handler(move |invoke| {
             if invoke.message.webview_ref().label() != "ui" {

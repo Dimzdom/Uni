@@ -518,3 +518,7 @@ article .tile, .tile { max-width: none; padding: 0; margin: 0; }
 .guide code { overflow-wrap: anywhere; }
 .guide pre { padding: 14px; border-radius: 10px; background: var(--raise); overflow-x: auto; margin-bottom: 8px; }
 .guide .link { display: inline-flex; gap: 6px; margin-top: 10px; }
+
+/* A downloaded update waits in the toolbar, where pages can't cover it. */
+.topbar button.update-ready { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; margin-right: 6px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; }
+.topbar button.update-ready:hover { filter: brightness(1.08); }
