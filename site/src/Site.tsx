@@ -106,6 +106,15 @@ export default function Site() {
             <li><h3>Make it your default</h3><p>Press <b>Make Uni default</b> under <b>Settings, Browsing</b>, then <b>Set default</b> in the Windows page that opens.</p></li>
           </ol>
           <Get />
+          <p className="note">Uni adds itself to Windows’ list of browsers, but only you can make it the default. To remove it, open Windows Settings, then Apps, Installed apps, Uni, Uninstall.</p>
+        </section>
+
+        <section id="signing" className="signing">
+          <h2>Code signing policy</h2>
+          <p>Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>.</p>
+          <p>Current releases are not signed yet; signing is being applied for. Releases are built from the public source by GitHub Actions.</p>
+          <p>Committer, reviewer and approver: <a href="https://github.com/Dimzdom">Dimzdom</a>.</p>
+          <p>Uni sends no data to its developer. The <a href="./privacy.html">privacy policy</a> lists every service it connects to.</p>
         </section>
 
         <section className="open">
@@ -119,7 +128,7 @@ export default function Site() {
         </section>
       </main>
 
-      <footer>Uni is free software under the MIT license.</footer>
+      <footer>Uni is free software under the MIT license. <a href="./privacy.html">Privacy policy</a> <a href="#signing">Code signing policy</a></footer>
     </>
   )
 }

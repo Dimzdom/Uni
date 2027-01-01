@@ -6,5 +6,5 @@ export default defineConfig({
   base: './', // works at dimzdom.github.io/Uni/ and anywhere else
   plugins: [react()],
   server: { fs: { allow: ['..'] } },
-  build: { outDir: '../site-dist', emptyOutDir: true },
+  build: { outDir: '../site-dist', emptyOutDir: true, rollupOptions: { input: ['site/index.html', 'site/privacy.html'] } },
 })

@@ -115,3 +115,21 @@ footer { color: var(--soft); font-size: 13px; padding: 96px 0 40px; }
   section[id], .open { padding-top: 96px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+.note, .signing p { color: var(--soft); max-width: 40em; }
+.note { margin-top: 24px; font-size: 14px; }
+.signing p + p { margin-top: 10px; }
+footer a { margin-left: 16px; }
+.doc { max-width: 860px; padding-top: 40px; }
+.doc h1 { font-size: clamp(36px, 5vw, 56px); margin-bottom: 20px; }
+.doc h2 { font-size: 24px; margin: 44px 0 10px; }
+.doc p { color: var(--soft); margin-bottom: 12px; }
+.doc table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 14px; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 12px 14px 12px 0; border-bottom: 1px solid var(--line); }
+.doc td { color: var(--soft); }
+.doc td:first-child { color: var(--ink); width: 28%; }
+@media (max-width: 640px) {
+  .doc thead { display: none; }
+  .doc tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .doc td, .doc td:first-child { display: block; width: auto; border: 0; padding: 2px 0; }
+}
