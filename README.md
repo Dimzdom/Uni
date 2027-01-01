@@ -156,18 +156,7 @@ issue Uni opens on GitHub. Your username is tied to your GitHub account and your
   A mod with page scripts can read and change the sites it matches, including what you type there.
   Only add mods you trust.
 
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org). Current releases are not signed yet; signing is being
-applied for. Committer, reviewer and approver: [Dimzdom](https://github.com/Dimzdom).
-
 [Privacy policy](https://dimzdom.github.io/Uni/privacy.html)
-
-## Downloads
-
-Uni asks before keeping a downloaded program. If you prefer Edge’s own pop-up, choose it under
-**Settings → Browsing → Download warnings**.
 
 ## Building from source
 
