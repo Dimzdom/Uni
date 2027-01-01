@@ -28,6 +28,9 @@ export interface Settings {
   /** Sites where blocking is switched off. */
   allow: string[]
   look: Look
+  /** Where developer tools dock, and how much of the page area they take. */
+  devDock: 'bottom' | 'right'
+  devSize: number
 }
 export interface Saved {
   spaces: Space[]
@@ -90,7 +93,7 @@ const initial = (): State => ({
   sidebar: true,
   settings: {
     theme: 'system', engine: 'google', suggestions: true, adblock: true, sleepMinutes: 10,
-    cookies: false, allow: [], look: DEFAULT_LOOK,
+    cookies: false, allow: [], look: DEFAULT_LOOK, devDock: 'bottom', devSize: 0.4,
   },
   live: {},
   split: null,
@@ -215,7 +218,10 @@ export function closeTab(id: string, keepView = false) {
   const visible = state.tabs.filter((t) => t.kind === 'fav' || t.spaceId === state.spaceId)
   const at = visible.findIndex((t) => t.id === id)
   const neighbours = [...visible.slice(at + 1), ...visible.slice(0, at).reverse()]
-  const next = neighbours.find((t) => t.kind === 'today') ?? neighbours.find((t) => state.live[t.id])
+  // Closing a favorite or pinned tab is about freeing memory, so go back to a page that's
+  // already open rather than loading another one.
+  const recent = neighbours.filter((t) => state.live[t.id]).sort((a, b) => state.live[b.id].seen - state.live[a.id].seen)[0]
+  const next = tab.kind === 'today' ? neighbours.find((t) => t.kind === 'today') ?? recent : recent
   const wasActive = state.active[state.spaceId] === id
 
   if (keepView) {
@@ -229,9 +235,12 @@ export function closeTab(id: string, keepView = false) {
   } else {
     // Pinned tabs and favorites stay put; they just go back home.
     patchTab(id, { url: tab.home ?? tab.url })
+    // Other spaces that had it open would otherwise load it again when you switch to them.
+    const active = Object.fromEntries(Object.entries(state.active).filter(([space, on]) => on !== id || space === state.spaceId))
+    set({ active })
   }
   if (!wasActive) return
-  if (next) select(next.id)
+  if (next && next.id !== id) select(next.id)
   else openTab(NEW_TAB)
 }
 

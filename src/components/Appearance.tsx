@@ -101,10 +101,15 @@ export function LayoutControls() {
   const { look } = store.useStore().settings
   return (
     <div className="controls">
-      <Segmented label="Sidebar" value={look.sidebarSide} options={[['left', 'Left'], ['right', 'Right']]} onChange={(sidebarSide) => setLook({ sidebarSide })} />
-      <Slider label="Sidebar width" value={look.sidebarWidth} min={210} max={360} step={2} unit="px" onChange={(sidebarWidth) => setLook({ sidebarWidth })} />
-      <Segmented label="Tab spacing" value={look.density} options={[['compact', 'Compact'], ['cozy', 'Cozy'], ['roomy', 'Roomy']]} onChange={(density) => setLook({ density })} />
-      <Segmented label="Favorites per row" value={look.favColumns} options={[[2, '2'], [3, '3'], [4, '4'], [5, '5']]} onChange={(favColumns) => setLook({ favColumns })} />
+      <Segmented label="Tabs" value={look.tabs} options={[['vertical', 'Vertical'], ['horizontal', 'Horizontal']]} onChange={(tabs) => setLook({ tabs })} />
+      {look.tabs === 'vertical' && (
+        <>
+          <Segmented label="Sidebar" value={look.sidebarSide} options={[['left', 'Left'], ['right', 'Right']]} onChange={(sidebarSide) => setLook({ sidebarSide })} />
+          <Slider label="Sidebar width" value={look.sidebarWidth} min={210} max={360} step={2} unit="px" onChange={(sidebarWidth) => setLook({ sidebarWidth })} />
+          <Segmented label="Tab spacing" value={look.density} options={[['compact', 'Compact'], ['cozy', 'Cozy'], ['roomy', 'Roomy']]} onChange={(density) => setLook({ density })} />
+          <Segmented label="Favorites per row" value={look.favColumns} options={[[2, '2'], [3, '3'], [4, '4'], [5, '5']]} onChange={(favColumns) => setLook({ favColumns })} />
+        </>
+      )}
       <Slider label="Page corners" value={look.radius} min={0} max={24} unit="px" onChange={(radius) => setLook({ radius })} />
       <Slider label="Page margin" value={look.gap} min={0} max={16} unit="px" onChange={(gap) => setLook({ gap })} />
       <Segmented label="Typeface" value={look.font} options={[['onest', 'Onest'], ['system', 'Segoe'], ['serif', 'Sitka'], ['mono', 'Cascadia']]} onChange={(font) => setLook({ font })} />
@@ -116,7 +121,7 @@ export function NewTabControls() {
   const { look } = store.useStore().settings
   return (
     <>
-      <Switch label="Orbit" help="Your favorites circling the Uni mark." checked={look.orbit} onChange={(orbit) => setLook({ orbit })} />
+      <Segmented label="Style" value={look.newTab} options={[['clean', 'Clean'], ['orbit', 'Orbit']]} onChange={(newTab) => setLook({ newTab })} />
       <Switch label="Clock and date" checked={look.clock} onChange={(clock) => setLook({ clock })} />
       <Switch label="24-hour time" checked={look.clock24} onChange={(clock24) => setLook({ clock24 })} />
       <Switch label="Animations" checked={look.motion} onChange={(motion) => setLook({ motion })} />

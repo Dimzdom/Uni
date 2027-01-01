@@ -3,10 +3,21 @@
 //! Rule that matters: a page only ever receives logins for its own address, taken from
 //! the browser's record of where the message came from, never from the message itself.
 
-use crate::data::{write_atomic, Data};
+use crate::{
+    data::{write_atomic, Data},
+    hello,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{collections::HashMap, fs, sync::Mutex};
+use std::{
+    collections::HashMap,
+    fs,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::{Duration, Instant},
+};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use windows::Win32::{
@@ -31,6 +42,9 @@ pub struct Vault {
     pending: Mutex<Option<Entry>>,
     /// Set when a vault file exists but can't be read, so it is never overwritten.
     locked: bool,
+    /// Require Windows Hello before passwords are shown, changed or filled.
+    pin: AtomicBool,
+    unlocked_until: Mutex<Option<Instant>>,
 }
 
 fn seal(data: &[u8], protect: bool) -> Option<Vec<u8>> {
@@ -55,8 +69,9 @@ fn seal(data: &[u8], protect: bool) -> Option<Vec<u8>> {
 impl Vault {
     pub fn open(data: &Data) -> Self {
         let path = data.dir.join("passwords.dat");
+        let pin = AtomicBool::new(data.dir.join("passwords.pin").exists());
         if !path.exists() {
-            return Vault::default();
+            return Vault { pin, ..Default::default() };
         }
         let entries = fs::read(path)
             .ok()
@@ -66,7 +81,27 @@ impl Vault {
             locked: entries.is_none(),
             entries: Mutex::new(entries.unwrap_or_default()),
             pending: Mutex::default(),
+            pin,
+            unlocked_until: Mutex::default(),
         }
+    }
+
+    fn unlocked(&self) -> bool {
+        !self.pin.load(Ordering::SeqCst)
+            || self.unlocked_until.lock().unwrap().is_some_and(|t| t > Instant::now())
+    }
+
+    /// Every command that reads or changes passwords goes through here.
+    fn guard(&self) -> Result<(), String> {
+        if self.unlocked() {
+            Ok(())
+        } else {
+            Err("locked".into())
+        }
+    }
+
+    fn grant(&self, time: Duration) {
+        *self.unlocked_until.lock().unwrap() = Some(Instant::now() + time);
     }
 
     fn save(&self, app: &AppHandle, entries: &[Entry]) -> Result<(), String> {
@@ -122,7 +157,7 @@ fn upsert(entries: &mut Vec<Entry>, new: Entry) -> bool {
 }
 
 /// A message from the login script in a tab. Returns script to run in that same page.
-pub fn page_message(app: &AppHandle, source: &str, msg: &Value, private: bool) -> Option<String> {
+pub fn page_message(app: &AppHandle, view: &str, source: &str, msg: &Value, private: bool) -> Option<String> {
     let (site, origin) = fillable(source)?;
     let vault = app.state::<Vault>();
     let origin = json!(origin);
@@ -142,11 +177,24 @@ pub fn page_message(app: &AppHandle, source: &str, msg: &Value, private: bool) -
             let id = msg["id"].as_u64()?;
             let entries = vault.entries.lock().unwrap();
             let e = entries.iter().find(|e| e.id == id && e.site == site)?;
-            Some(format!(
+            let script = format!(
                 "window.__uniFill?.({origin}, {}, {})",
                 json!(e.username),
                 json!(e.password)
-            ))
+            );
+            if vault.unlocked() {
+                return Some(script);
+            }
+            // Windows asks first, off the UI thread; the script checks the page is unchanged.
+            let (app, view, reason) = (app.clone(), view.to_string(), format!("Fill your password for {site}"));
+            std::thread::spawn(move || {
+                if hello::verify(&app, &reason).is_ok() {
+                    if let Some(view) = app.get_webview(&view) {
+                        let _ = view.eval(script);
+                    }
+                }
+            });
+            None
         }
         "pw-submit" if !private => {
             let password = msg["password"].as_str().filter(|p| !p.is_empty() && p.len() < 1000)?;
@@ -182,6 +230,7 @@ pub struct Login {
 
 #[tauri::command]
 pub fn pw_list(vault: State<Vault>) -> Result<Vec<Login>, String> {
+    vault.guard()?;
     if vault.locked {
         return Err("The password file can't be opened by this Windows account.".into());
     }
@@ -198,6 +247,7 @@ pub fn pw_list(vault: State<Vault>) -> Result<Vec<Login>, String> {
 
 #[tauri::command]
 pub fn pw_reveal(vault: State<Vault>, id: u64) -> Option<String> {
+    vault.guard().ok()?;
     let entries = vault.entries.lock().unwrap();
     entries.iter().find(|e| e.id == id).map(|e| e.password.clone())
 }
@@ -209,6 +259,7 @@ pub fn pw_add(app: AppHandle, url: String, username: String, password: String) -
         return Err("Enter a password.".into());
     }
     let vault = app.state::<Vault>();
+    vault.guard()?;
     let mut entries = vault.entries.lock().unwrap();
     let mut next = entries.clone();
     upsert(&mut next, Entry { id: 0, site, username, password });
@@ -220,6 +271,7 @@ pub fn pw_add(app: AppHandle, url: String, username: String, password: String) -
 #[tauri::command]
 pub fn pw_delete(app: AppHandle, id: u64) -> Result<(), String> {
     let vault = app.state::<Vault>();
+    vault.guard()?;
     let mut entries = vault.entries.lock().unwrap();
     let mut next = entries.clone();
     next.retain(|e| e.id != id);
@@ -291,6 +343,7 @@ fn parse_csv(bytes: &[u8]) -> Result<(Vec<Entry>, usize), String> {
 
 #[tauri::command]
 pub async fn pw_import(app: AppHandle) -> Result<Option<Imported>, String> {
+    app.state::<Vault>().guard()?;
     let picked = app
         .dialog()
         .file()
@@ -316,9 +369,156 @@ pub async fn pw_import(app: AppHandle) -> Result<Option<Imported>, String> {
     Ok(Some(result))
 }
 
+/// Change one login. An empty password keeps the current one.
+#[tauri::command]
+pub fn pw_update(app: AppHandle, id: u64, url: String, username: String, password: String) -> Result<(), String> {
+    let site = site(&url).ok_or("That doesn't look like a website address.")?;
+    let vault = app.state::<Vault>();
+    vault.guard()?;
+    let mut entries = vault.entries.lock().unwrap();
+    let mut next = entries.clone();
+    edit_entry(&mut next, id, site, username, password)?;
+    vault.save(&app, &next)?;
+    *entries = next;
+    Ok(())
+}
+
+fn edit_entry(entries: &mut [Entry], id: u64, site: String, username: String, password: String) -> Result<(), String> {
+    if entries.iter().any(|e| e.id != id && e.site == site && e.username == username) {
+        return Err("There's already a login with that website and username.".into());
+    }
+    let entry = entries.iter_mut().find(|e| e.id == id).ok_or("That login no longer exists.")?;
+    entry.site = site;
+    entry.username = username;
+    if !password.is_empty() {
+        entry.password = password;
+    }
+    Ok(())
+}
+
+/// The same columns Chrome uses, so other browsers and managers can read it back.
+fn write_csv(entries: &[Entry]) -> Result<Vec<u8>, String> {
+    let mut writer = csv::Writer::from_writer(Vec::new());
+    writer
+        .write_record(["name", "url", "username", "password"])
+        .map_err(|e| e.to_string())?;
+    for e in entries {
+        let local = e.site.starts_with("localhost") || e.site.starts_with("127.0.0.1");
+        let url = format!("{}://{}/", if local { "http" } else { "https" }, e.site);
+        writer
+            .write_record([&e.site, &url, &e.username, &e.password])
+            .map_err(|e| e.to_string())?;
+    }
+    writer.into_inner().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn pw_export(app: AppHandle) -> Result<Option<usize>, String> {
+    app.state::<Vault>().guard()?;
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("CSV", &["csv"])
+        .set_file_name("uni-passwords.csv")
+        .blocking_save_file();
+    let Some(file) = picked else { return Ok(None) };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    let vault = app.state::<Vault>();
+    let entries = vault.entries.lock().unwrap().clone();
+    fs::write(path, write_csv(&entries)?).map_err(|e| format!("Couldn't save the file: {e}"))?;
+    Ok(Some(entries.len()))
+}
+
+#[derive(Serialize)]
+pub struct Status {
+    pin: bool,
+    unlocked: bool,
+    available: bool,
+}
+
+#[tauri::command]
+pub async fn pw_status(app: AppHandle) -> Status {
+    let available = tauri::async_runtime::spawn_blocking(hello::available).await.unwrap_or(false);
+    let vault = app.state::<Vault>();
+    Status {
+        pin: vault.pin.load(Ordering::SeqCst),
+        unlocked: vault.unlocked(),
+        available,
+    }
+}
+
+async fn ask(app: &AppHandle, reason: &'static str) -> Result<(), String> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || hello::verify(&app, reason))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn pw_unlock(app: AppHandle) -> Result<(), String> {
+    ask(&app, "Open your saved passwords").await?;
+    app.state::<Vault>().grant(Duration::from_secs(300));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn pw_lock(vault: State<Vault>) {
+    *vault.unlocked_until.lock().unwrap() = None;
+}
+
+/// Turning the lock on or off both need Windows to confirm it's you.
+#[tauri::command]
+pub async fn pw_set_pin(app: AppHandle, enabled: bool) -> Result<(), String> {
+    ask(&app, if enabled { "Turn on the password lock" } else { "Turn off the password lock" }).await?;
+    let vault = app.state::<Vault>();
+    let file = app.state::<Data>().dir.join("passwords.pin");
+    if enabled {
+        fs::write(&file, b"1").map_err(|e| e.to_string())?;
+    } else if file.exists() {
+        fs::remove_file(&file).map_err(|e| e.to_string())?;
+    }
+    vault.pin.store(enabled, Ordering::SeqCst);
+    vault.grant(Duration::from_secs(300));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_can_be_imported_again() {
+        let mut entries = Vec::new();
+        for (site, password) in [("github.com", "a,b\"c\nd"), ("localhost:3000", "=1+1")] {
+            upsert(&mut entries, Entry { id: 0, site: site.into(), username: "me".into(), password: password.into() });
+        }
+        let (back, skipped) = parse_csv(&write_csv(&entries).unwrap()).unwrap();
+        assert_eq!(skipped, 0);
+        for (a, b) in entries.iter().zip(&back) {
+            assert_eq!((&a.site, &a.username, &a.password), (&b.site, &b.username, &b.password));
+        }
+    }
+
+    #[test]
+    fn editing_keeps_the_password_and_refuses_duplicates() {
+        let mut entries = Vec::new();
+        for site in ["a.com", "b.com"] {
+            upsert(&mut entries, Entry { id: 0, site: site.into(), username: "me".into(), password: "pw".into() });
+        }
+        edit_entry(&mut entries, 1, "c.com".into(), "you".into(), String::new()).unwrap();
+        assert_eq!((entries[0].site.as_str(), entries[0].password.as_str()), ("c.com", "pw"));
+        assert!(edit_entry(&mut entries, 1, "b.com".into(), "me".into(), "x".into()).is_err());
+    }
+
+    #[test]
+    fn a_locked_vault_refuses() {
+        let vault = Vault::default();
+        assert!(vault.guard().is_ok());
+        vault.pin.store(true, Ordering::SeqCst);
+        assert!(vault.guard().is_err());
+        vault.grant(Duration::from_secs(60));
+        assert!(vault.guard().is_ok());
+    }
 
     #[test]
     fn reads_common_exports() {

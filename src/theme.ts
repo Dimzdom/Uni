@@ -19,7 +19,8 @@ export interface Look {
   density: 'compact' | 'cozy' | 'roomy'
   favColumns: number
   font: 'onest' | 'system' | 'serif' | 'mono'
-  orbit: boolean
+  tabs: 'vertical' | 'horizontal'
+  newTab: 'clean' | 'orbit'
   clock: boolean
   clock24: boolean
   motion: boolean
@@ -29,7 +30,7 @@ export const DEFAULT_LOOK: Look = {
   color: '#7c4dff', color2: '#2b1b6b', accent: '#9d7bff', accentFollows: true,
   strength: 22, clear: 45, material: 'mica', grain: 18, grainSize: 1,
   radius: 10, gap: 8, sidebarSide: 'left', sidebarWidth: 248, density: 'cozy', favColumns: 3,
-  font: 'onest', orbit: true, clock: true, clock24: false, motion: true,
+  font: 'onest', tabs: 'vertical', newTab: 'clean', clock: true, clock24: false, motion: true,
 }
 
 export const PRESETS: { name: string; color: string; color2: string }[] = [

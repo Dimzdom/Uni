@@ -47,7 +47,7 @@ export default function Onboarding() {
           <p>{name === 'welcome' ? 'A calm, fast browser that looks the way you want it to. Setting it up takes about a minute.' : 'A few keys worth knowing.'}</p>
           {name === 'ready' && (
             <dl>
-              {[['Ctrl T', 'Search or open anything'], ['Ctrl S', 'Hide the sidebar'], ['Ctrl D', 'Pin a tab'], ['Ctrl \\', 'Split view'], ['Ctrl ,', 'Settings']].map(([k, what]) => (
+              {[['Ctrl T', 'Search or open anything'], ['Ctrl W', 'Close a tab'], ['Ctrl D', 'Pin a tab'], ['Ctrl \\', 'Split view'], ['Ctrl ,', 'Settings']].map(([k, what]) => (
                 <div key={k}><dt>{k.split(' ').map((x) => <kbd key={x}>{x}</kbd>)}</dt><dd>{what}</dd></div>
               ))}
             </dl>
@@ -99,7 +99,7 @@ export default function Onboarding() {
             {name === 'sites' && (
               <>
                 <h1>Put your favorites in orbit</h1>
-                <p>They stay at the top of the sidebar in every space.</p>
+                <p>They’re always within reach, in every space.</p>
                 <div className="sites">
                   {SITES.map(([title, url]) => {
                     const on = favorites.some((t) => t.home === url)
@@ -137,7 +137,7 @@ function Preview() {
   const s = store.useStore()
   const favorites = s.tabs.filter((t) => t.kind === 'fav')
   return (
-    <div className={`preview ${s.settings.look.sidebarSide}`} aria-hidden="true">
+    <div className={`preview ${s.settings.look.tabs === 'horizontal' ? 'top' : s.settings.look.sidebarSide}`} aria-hidden="true">
       <i className="grain" />
       <div className="p-bar"><b /></div>
       <div className="p-side">
@@ -149,7 +149,7 @@ function Preview() {
         {['Inbox', 'Reading list', 'Weekend plans'].map((t, i) => <span key={t} className={i ? '' : 'on'}><i />{t}</span>)}
       </div>
       <div className="p-page">
-        <div className="p-orbit"><OrbitMark /><Star /></div>
+        {s.settings.look.newTab === 'orbit' ? <div className="p-orbit"><OrbitMark /><Star /></div> : <b />}
       </div>
     </div>
   )

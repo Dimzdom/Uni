@@ -129,10 +129,12 @@ fn cache(app: &AppHandle) -> PathBuf {
     app.state::<crate::data::Data>().dir.join("filters")
 }
 
+fn modified(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).ok()?.modified().ok()
+}
+
 fn age(path: &Path) -> Option<Duration> {
-    SystemTime::now()
-        .duration_since(fs::metadata(path).ok()?.modified().ok()?)
-        .ok()
+    SystemTime::now().duration_since(modified(path)?).ok()
 }
 
 fn fetch(url: &str) -> Option<String> {
@@ -168,12 +170,24 @@ fn load(app: &AppHandle, reparse_only: bool) {
             dir.join(format!("{}.txt", &name[name.len().saturating_sub(60)..]))
         };
         let apply = || {
+            // One compiled copy per combination of lists.
+            let compiled = dir.join(format!("engine-{}.dat", wanted().len()));
+            let newest = wanted().iter().filter_map(|u| modified(&file(u))).max();
+            if newest.is_some() && modified(&compiled) > newest {
+                let mut engine = Engine::new_with_filter_set(FilterSet::new(false));
+                if fs::read(&compiled).is_ok_and(|b| engine.deserialize(&b).is_ok()) {
+                    *ENGINE.write().unwrap() = engine;
+                    let _ = app.emit_to("ui", "filters", ());
+                    return;
+                }
+            }
             let lists: Vec<String> = wanted()
                 .iter()
                 .filter_map(|u| fs::read_to_string(file(u)).ok())
                 .collect();
             if !lists.is_empty() {
                 let engine = build(&lists);
+                let _ = crate::data::write_atomic(&compiled, &engine.serialize());
                 *ENGINE.write().unwrap() = engine;
                 let _ = app.emit_to("ui", "filters", ());
             }

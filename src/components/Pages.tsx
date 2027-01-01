@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { Puzzle, Search, Trash2, VenetianMask, X } from 'lucide-react'
 import * as store from '../store'
 import Favicon from './Favicon'
-import { DownloadRow, useDownloads } from './Sidebar'
+import { DownloadRow, useDownloads } from './parts'
 import type { Extension } from './InstallDialog'
 import Passwords from './Passwords'
 import OrbitMark, { Star } from './OrbitMark'
@@ -17,48 +17,66 @@ export default function Pages({ tab, onSearch }: { tab: store.Tab; onSearch: () 
         : tab.url === 'uni://downloads' ? <Downloads />
         : tab.url === 'uni://extensions' ? <Extensions />
         : tab.url === 'uni://settings' ? <SettingsPage />
-        : tab.url === 'uni://passwords' ? <Passwords />
+        : tab.url === 'uni://passwords' ? <SettingsPage initial="Passwords" />
         : <NewTab isPrivate={!!tab.private} onSearch={onSearch} />}
     </div>
   )
 }
 
-/** The logo's orbit, with your favorites riding on it. */
 function NewTab({ isPrivate, onSearch }: { isPrivate: boolean; onSearch: () => void }) {
   const s = store.useStore()
   const favorites = s.tabs.filter((t) => t.kind === 'fav').slice(0, 8)
   const { look } = s.settings
+  const orbit = look.newTab === 'orbit'
   const [now, setNow] = useState(new Date())
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 10_000)
     return () => clearInterval(timer)
   }, [])
 
+  const search = (
+    <button className="search" onClick={onSearch}><Search />Search {store.ENGINES[s.settings.engine].name} or enter address</button>
+  )
   return (
-    <div className="newtab">
-      {look.clock && <time>{now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !look.clock24 })}</time>}
-      {(isPrivate || look.clock) && <p>{isPrivate ? 'Private tab. History and cookies are forgotten when you close it.' : now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</p>}
-      {look.orbit && <div className="orbit">
-        <OrbitMark />
-        <button className="star" onClick={onSearch} title="Search (Ctrl+L)">
-          {isPrivate ? <VenetianMask /> : <Star />}
-        </button>
-        {favorites.map((t, i) => {
-          // Spread evenly along the tilted ellipse.
-          const a = (i / favorites.length) * Math.PI * 2 + 0.55
-          const [ex, ey] = [372 * Math.cos(a), 175 * Math.sin(a)]
-          const tilt = (-26 * Math.PI) / 180
-          const x = 400 + ex * Math.cos(tilt) - ey * Math.sin(tilt)
-          const y = 260 + ex * Math.sin(tilt) + ey * Math.cos(tilt)
-          return (
-            <button key={t.id} className="planet" style={{ left: `${x / 8}%`, top: `${y / 5.2}%` }} onClick={() => store.select(t.id)}>
-              <Favicon tab={t} size={20} />
+    <div className={`newtab ${look.newTab}`}>
+      {look.clock && (
+        <header>
+          <time>{now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !look.clock24 })}</time>
+          <p>{now.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+        </header>
+      )}
+      {isPrivate && <p className="private-note"><VenetianMask />Private tab. History and cookies are forgotten when you close it.</p>}
+      {orbit ? (
+        <div className="orbit">
+          <OrbitMark />
+          <button className="star" onClick={onSearch} title="Search (Ctrl+L)"><Star /></button>
+          {favorites.map((t, i) => {
+            // Spread evenly along the tilted ellipse.
+            const a = (i / favorites.length) * Math.PI * 2 + 0.55
+            const [ex, ey] = [372 * Math.cos(a), 175 * Math.sin(a)]
+            const tilt = (-26 * Math.PI) / 180
+            const x = 400 + ex * Math.cos(tilt) - ey * Math.sin(tilt)
+            const y = 260 + ex * Math.sin(tilt) + ey * Math.cos(tilt)
+            return (
+              <button key={t.id} className="planet" style={{ left: `${x / 8}%`, top: `${y / 5.2}%` }} onClick={() => store.select(t.id)}>
+                <Favicon tab={t} size={20} />
+                <span>{t.title}</span>
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+      {search}
+      {!orbit && favorites.length > 0 && (
+        <nav className="shortcuts" aria-label="Favorites">
+          {favorites.map((t) => (
+            <button key={t.id} title={t.url} onClick={() => store.select(t.id)}>
+              <i><Favicon tab={t} size={20} /></i>
               <span>{t.title}</span>
             </button>
-          )
-        })}
-      </div>}
-      <button className="search" onClick={onSearch}><Search />Search {store.ENGINES[s.settings.engine].name} or enter address</button>
+          ))}
+        </nav>
+      )}
     </div>
   )
 }
@@ -152,64 +170,84 @@ function Extensions() {
   )
 }
 
-function SettingsPage() {
+const SECTIONS = ['Appearance', 'Browsing', 'Privacy', 'Passwords'] as const
+type Section = (typeof SECTIONS)[number]
+
+function SettingsPage({ initial = 'Appearance' }: { initial?: Section }) {
   const { settings } = store.useStore()
+  const [section, setSection] = useState<Section>(initial)
   const [cleared, setCleared] = useState(false)
   return (
-    <article>
-      <h1>Settings</h1>
+    <div className="settings">
+      <nav aria-label="Settings sections">
+        <h1>Settings</h1>
+        {SECTIONS.map((name) => (
+          <button key={name} aria-current={name === section ? 'page' : undefined} onClick={() => setSection(name)}>{name}</button>
+        ))}
+      </nav>
+      <article>
+        {section === 'Appearance' && (
+          <>
+            <h2>Layout</h2>
+            <LayoutControls />
+            <h2>Color</h2>
+            <ColorControls />
+            <h2>Material</h2>
+            <MaterialControls />
+            <h2>New tab</h2>
+            <NewTabControls />
+            <button className="link" onClick={resetLook}>Reset appearance to default</button>
+          </>
+        )}
 
-      <h2>Color</h2>
-      <ColorControls />
-      <h2>Material</h2>
-      <MaterialControls />
-      <h2>Layout</h2>
-      <LayoutControls />
-      <h2>New tab</h2>
-      <NewTabControls />
-      <button className="link" onClick={resetLook}>Reset appearance to default</button>
+        {section === 'Browsing' && (
+          <>
+            <h2>Browsing</h2>
+            <label className="setting">
+              <span>Search engine<small>Used by the address bar.</small></span>
+              <select value={settings.engine} onChange={(e) => store.setSettings({ engine: e.target.value as store.Settings['engine'] })}>
+                {Object.entries(store.ENGINES).map(([key, v]) => <option key={key} value={key}>{v.name}</option>)}
+              </select>
+            </label>
+            <Switch label="Search suggestions" help="Sends what you type to Google to suggest searches." checked={settings.suggestions} onChange={(suggestions) => store.setSettings({ suggestions })} />
+            <label className="setting">
+              <span>Sleep background tabs<small>Frees memory and battery.</small></span>
+              <select value={settings.sleepMinutes} onChange={(e) => store.setSettings({ sleepMinutes: Number(e.target.value) })}>
+                <option value={5}>After 5 minutes</option><option value={10}>After 10 minutes</option><option value={30}>After 30 minutes</option><option value={0}>Never</option>
+              </select>
+            </label>
+            <div className="setting">
+              <span>Welcome tour<small>Go through first-time setup again.</small></span>
+              <button className="secondary" onClick={store.restartSetup}>Run setup</button>
+            </div>
+          </>
+        )}
 
-      <h2>Browsing</h2>
-      <label className="setting">
-        <span>Search engine<small>Used by the address bar.</small></span>
-        <select value={settings.engine} onChange={(e) => store.setSettings({ engine: e.target.value as store.Settings['engine'] })}>
-          {Object.entries(store.ENGINES).map(([key, v]) => <option key={key} value={key}>{v.name}</option>)}
-        </select>
-      </label>
-      <Switch label="Search suggestions" help="Sends what you type to Google to suggest searches." checked={settings.suggestions} onChange={(suggestions) => store.setSettings({ suggestions })} />
-      <label className="setting">
-        <span>Sleep background tabs<small>Frees memory and battery.</small></span>
-        <select value={settings.sleepMinutes} onChange={(e) => store.setSettings({ sleepMinutes: Number(e.target.value) })}>
-          <option value={5}>After 5 minutes</option><option value={10}>After 10 minutes</option><option value={30}>After 30 minutes</option><option value={0}>Never</option>
-        </select>
-      </label>
+        {section === 'Privacy' && (
+          <>
+            <h2>Privacy</h2>
+            <Switch label="Block ads and trackers" help="Including video ads on YouTube." checked={settings.adblock} onChange={(adblock) => store.setSettings({ adblock })} />
+            <Switch label="Hide cookie banners" checked={settings.cookies} onChange={(cookies) => store.setSettings({ cookies })} />
+            {settings.adblock && <Filters />}
+            {settings.allow.length > 0 && (
+              <div className="setting">
+                <span>Blocking is off on<small>{settings.allow.map((site) => (
+                  <button key={site} className="chip" title={`Block on ${site} again`} onClick={() => store.toggleSite(site)}>{site}<X /></button>
+                ))}</small></span>
+              </div>
+            )}
+            <div className="setting">
+              <span>Browsing data<small>Cookies, cache, form data and history. Signs you out of sites. Saved passwords stay.</small></span>
+              <button className="secondary" onClick={() => {
+                Promise.all([invoke('clear_data'), invoke('history_delete', { url: null })]).then(() => setCleared(true))
+              }}>{cleared ? 'Cleared' : 'Clear browsing data'}</button>
+            </div>
+          </>
+        )}
 
-      <h2>Privacy</h2>
-      <Switch label="Block ads and trackers" help="Including video ads on YouTube." checked={settings.adblock} onChange={(adblock) => store.setSettings({ adblock })} />
-      <Switch label="Hide cookie banners" checked={settings.cookies} onChange={(cookies) => store.setSettings({ cookies })} />
-      {settings.adblock && <Filters />}
-      {settings.allow.length > 0 && (
-        <div className="setting">
-          <span>Blocking is off on<small>{settings.allow.map((site) => (
-            <button key={site} className="chip" title={`Block on ${site} again`} onClick={() => store.toggleSite(site)}>{site}<X /></button>
-          ))}</small></span>
-        </div>
-      )}
-      <div className="setting">
-        <span>Passwords<small>View, import and delete saved logins.</small></span>
-        <button className="secondary" onClick={() => store.openTab('uni://passwords')}>Open passwords</button>
-      </div>
-      <div className="setting">
-        <span>Browsing data<small>Cookies, cache, form data and history. Signs you out of sites. Saved passwords stay.</small></span>
-        <button className="secondary" onClick={() => {
-          Promise.all([invoke('clear_data'), invoke('history_delete', { url: null })]).then(() => setCleared(true))
-        }}>{cleared ? 'Cleared' : 'Clear browsing data'}</button>
-      </div>
-      <div className="setting">
-        <span>Welcome tour<small>Go through first-time setup again.</small></span>
-        <button className="secondary" onClick={store.restartSetup}>Run setup</button>
-      </div>
-    </article>
+        {section === 'Passwords' && <Passwords />}
+      </article>
+    </div>
   )
 }
 

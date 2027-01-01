@@ -3,7 +3,10 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import * as store from './store'
 import TopBar from './components/TopBar'
-import Sidebar, { type Panel } from './components/Sidebar'
+import Sidebar from './components/Sidebar'
+import TabStrip from './components/TabStrip'
+import DevTools, { useDevTools } from './components/DevTools'
+import { ContextMenu, Panels, type ChromeProps, type Menu, type Panel } from './components/parts'
 import CommandBar, { type CommandMode } from './components/CommandBar'
 import InstallDialog, { type Extension } from './components/InstallDialog'
 import Pages from './components/Pages'
@@ -21,7 +24,9 @@ export default function App() {
   const [command, setCommand] = useState<CommandMode | null>(null)
   const [review, setReview] = useState<Extension | null>(null)
   const [panel, setPanel] = useState<Panel>(null)
+  const [menu, setMenu] = useState<Menu | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
+  const [offer, setOffer] = useState<Offer | null>(null)
   const [notice, setNotice] = useState<{ text: string; busy?: boolean } | null>(null)
   const [still, setStill] = useState<string | null>(null)
   const [covered, setCovered] = useState(false)
@@ -29,10 +34,13 @@ export default function App() {
   const [rect, setRect] = useState({ x: 0, y: 0, w: 0, h: 0 })
   const stage = useRef<HTMLDivElement>(null)
 
-  const [offer, setOffer] = useState<Offer | null>(null)
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
 
-  const overlay = command !== null || review !== null
+  const { look } = s.settings
+  const horizontal = look.tabs === 'horizontal'
+  // With tabs on top, menus drop over the page, so the page has to step aside for them.
+  const dropdown = horizontal && (panel !== null || menu !== null || offer !== null)
+  const overlay = command !== null || review !== null || dropdown
   const setup = s.ready && !s.setupDone
 
   const shortcut = useCallback((key: string, shift: boolean) => {
@@ -86,10 +94,10 @@ export default function App() {
         setNotice(null)
         setReview(payload)
       }),
-      listen('download-started', () => setPanel('downloads')),
+      listen('download-started', () => store.get().settings.look.tabs === 'vertical' && setPanel('downloads')),
       listen<Offer>('password-offer', ({ payload }) => {
         setOffer(payload)
-        if (!store.get().sidebar) store.toggleSidebar()
+        if (!store.get().sidebar && store.get().settings.look.tabs === 'vertical') store.toggleSidebar()
       }),
     ]
     Promise.all(subs).then(async () => {
@@ -114,7 +122,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [shortcut])
 
-  const { theme, adblock, cookies, allow, look, sleepMinutes } = s.settings
+  const { theme, adblock, cookies, allow, sleepMinutes } = s.settings
   const dark = theme === 'dark' || (theme === 'system' && systemDark)
   const space = s.spaces.find((x) => x.id === s.spaceId)
   const colors: [string, string] = tab?.private ? ['#8a3ffc', '#35125e'] : space?.colors ?? [look.color, look.color2]
@@ -162,7 +170,7 @@ export default function App() {
       observer.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [s.sidebar, fullscreen, look.sidebarSide, look.sidebarWidth, look.gap])
+  }, [s.sidebar, fullscreen, horizontal, look.sidebarSide, look.sidebarWidth, look.gap])
 
   // Native page views sit above the interface, so freeze a still before drawing over them.
   const webTab = tab && !store.isPage(tab.url) ? tab : undefined
@@ -189,13 +197,15 @@ export default function App() {
   const shown = ids
     .map((id) => s.tabs.find((t) => t.id === id))
     .filter((t): t is store.Tab => !!t && !store.isPage(t.url))
-  const views = covered || setup || !rect.w ? [] : shown.map((t, i) => {
-    const w = splitIds ? (rect.w - GAP) / 2 : rect.w
+  const dev = useDevTools(s, tab, !covered && !setup && !fullscreen ? shown : [], rect)
+  const page = dev.page
+  const views = covered || setup || !page.w ? [] : shown.map((t, i) => {
+    const w = splitIds ? (page.w - GAP) / 2 : page.w
     // Leave room beside the page for an extension's popup.
     const room = popup && i === shown.length - 1 ? 380 : 0
     return {
       id: t.id, url: t.url, private: !!t.private,
-      x: rect.x + i * (w + GAP), y: rect.y, w: w - room, h: rect.h,
+      x: page.x + i * (w + GAP), y: page.y, w: w - room, h: page.h,
       radius: fullscreen ? 0 : look.radius,
     }
   })
@@ -204,13 +214,13 @@ export default function App() {
   if (popup && popupId && !covered && rect.w) {
     views.push({
       id: popupId, url: popup, private: false,
-      x: rect.x + rect.w - 372, y: rect.y, w: 372, h: rect.h, radius: look.radius,
+      x: page.x + page.w - 372, y: page.y, w: 372, h: page.h, radius: look.radius,
     })
   }
-  const signature = JSON.stringify(views)
+  const signature = JSON.stringify([views, dev.docks])
   useEffect(() => {
     if (!s.ready) return
-    invoke('layout', { views }).then(
+    invoke('layout', { views, docks: dev.docks }).then(
       () => shown.forEach((t) => !store.get().live[t.id] && store.patchLive(t.id, {})),
       (e) => setNotice({ text: `Couldn't show the page: ${e}` }),
     )
@@ -228,24 +238,43 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [notice])
 
+  const chrome: ChromeProps = {
+    panel,
+    setPanel,
+    openMenu: (e, items, within) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const height = items.length * 30 + 12
+      const [left, right] = within ? [within.left + 4, within.right - 204] : [4, window.innerWidth - 208]
+      setMenu({ x: Math.max(left, Math.min(e.clientX, right)), y: Math.min(e.clientY, window.innerHeight - height - 8), items })
+    },
+    notice,
+    popup,
+    setPopup,
+    onNewTab: () => setCommand('new'),
+    offer,
+    clearOffer: () => setOffer(null),
+  }
+  const layout = horizontal ? ' horizontal' : `${s.sidebar ? '' : ' compact'}${look.sidebarSide === 'right' ? ' mirrored' : ''}`
+
   return (
-    <div className={`app${fullscreen ? ' full' : ''}${s.sidebar ? '' : ' compact'}${look.sidebarSide === 'right' ? ' mirrored' : ''}${setup ? ' setting-up' : ''}`}>
+    <div className={`app${layout}${fullscreen ? ' full' : ''}${setup ? ' setting-up' : ''}`}>
       <i className="grain" />
-      <TopBar onAddress={() => setCommand('current')} />
-      <Sidebar
-        panel={panel}
-        setPanel={setPanel}
-        notice={notice}
-        popup={popup}
-        setPopup={setPopup}
-        onNewTab={() => setCommand('new')}
-        offer={offer}
-        clearOffer={() => setOffer(null)}
-      />
+      {horizontal && <TabStrip {...chrome} />}
+      <TopBar onAddress={() => setCommand('current')} horizontal={horizontal} panel={panel} setPanel={setPanel} notice={notice} />
+      {!horizontal && <Sidebar {...chrome} />}
       <main ref={stage} className="stage">
         {tab && store.isPage(tab.url) && <Pages tab={tab} onSearch={() => setCommand('current')} />}
         {webTab && overlay && still && <img className="still" src={still} alt="" />}
       </main>
+      <DevTools dev={dev} />
+      {dropdown && (panel || offer) && (
+        <>
+          <div className="scrim" onClick={() => { setPanel(null); setOffer(null) }} />
+          <div className="dropdown"><Panels {...chrome} notice={null} /></div>
+        </>
+      )}
+      {menu && <ContextMenu menu={menu} close={() => setMenu(null)} />}
       {setup && <Onboarding />}
       {command && <CommandBar mode={command} onClose={() => setCommand(null)} />}
       {review && <InstallDialog extension={review} onClose={(text) => {

@@ -3,7 +3,7 @@
 use crate::{
     adblock,
     data::{self, Data, Download},
-    extensions, passwords,
+    devtools, extensions, passwords,
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use std::result::Result;
@@ -85,9 +85,20 @@ fn add(app: &AppHandle, b: WebviewBuilder<tauri::Wry>) -> tauri::Result<Webview>
     window.add_child(b, LogicalPosition::new(0.0, 0.0), LogicalSize::new(1.0, 1.0))
 }
 
-pub fn create_host(app: &AppHandle) -> tauri::Result<()> {
-    let view = add(app, builder(app, "host")?.focused(false))?;
-    view.hide()
+/// A hidden page for profile work (extensions, clearing data). Made only when first needed,
+/// so it costs no memory until then.
+pub fn host(app: &AppHandle) -> Result<Webview, String> {
+    let engine = app.state::<Engine>();
+    let _guard = engine.lock.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(view) = app.get_webview("host") {
+        return Ok(view);
+    }
+    let make = || -> tauri::Result<Webview> {
+        let view = add(app, builder(app, "host")?.focused(false))?;
+        view.hide()?;
+        Ok(view)
+    };
+    make().map_err(|e| e.to_string())
 }
 
 fn create_tab(app: &AppHandle, id: &str, url: String, private: bool) -> tauri::Result<Webview> {
@@ -124,12 +135,13 @@ fn create_tab(app: &AppHandle, id: &str, url: String, private: bool) -> tauri::R
 
 /// The interface describes what should be on screen; everything else is hidden.
 #[tauri::command]
-pub async fn layout(app: AppHandle, views: Vec<View>) -> Result<(), String> {
+pub async fn layout(app: AppHandle, views: Vec<View>, docks: Vec<devtools::Dock>) -> Result<(), String> {
     let engine = app.state::<Engine>();
     let _guard = engine.lock.lock().unwrap_or_else(|e| e.into_inner());
     for (name, view) in app.webviews() {
         if name.starts_with("tab-") && !views.iter().any(|v| label(&v.id) == name) {
             let _ = view.hide();
+            set_memory(&app, &name, false);
         }
     }
     for v in views {
@@ -143,6 +155,7 @@ pub async fn layout(app: AppHandle, views: Vec<View>) -> Result<(), String> {
         })
         .map_err(|e| e.to_string())?;
         view.show().map_err(|e| e.to_string())?;
+        set_memory(&app, &label(&v.id), true);
         let (w, h, radius) = (v.w, v.h, v.radius);
         let scale = app
             .get_window("main")
@@ -160,7 +173,23 @@ pub async fn layout(app: AppHandle, views: Vec<View>) -> Result<(), String> {
             }
         });
     }
-    Ok(())
+    let scale = app
+        .get_window("main")
+        .and_then(|m| m.scale_factor().ok())
+        .unwrap_or(1.0);
+    app.run_on_main_thread(move || devtools::arrange(&docks, scale))
+        .map_err(|e| e.to_string())
+}
+
+/// Ask hidden pages to give memory back; they keep running.
+fn set_memory(app: &AppHandle, name: &str, visible: bool) {
+    with_core(app, name, move |core, _| unsafe {
+        core.cast::<ICoreWebView2_19>()?.SetMemoryUsageTargetLevel(if visible {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+        } else {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+        })
+    });
 }
 
 /// Swap in the YouTube script that matches the current ad settings.
@@ -360,6 +389,9 @@ pub async fn set_prefs(app: AppHandle, prefs: Prefs) {
 
 #[tauri::command]
 pub async fn clear_data(app: AppHandle) {
+    if host(&app).is_err() {
+        return;
+    }
     with_core(&app, "host", |core, _| unsafe {
         let profile = core.cast::<ICoreWebView2_13>()?.Profile()?;
         profile
@@ -428,6 +460,10 @@ unsafe fn attach(
 ) -> windows::core::Result<()> {
     let core = controller.CoreWebView2()?;
     let mut token = 0i64;
+
+    let mut browser = 0u32;
+    core.BrowserProcessId(&mut browser)?;
+    devtools::watch(app, browser);
 
     let settings = core.Settings()?;
     settings.SetIsStatusBarEnabled(true)?;
@@ -591,7 +627,7 @@ unsafe fn attach(
         &mut token,
     )?;
 
-    let a = app.clone();
+    let (a, tab_label) = (app.clone(), label(id));
     core.add_WebMessageReceived(
         &WebMessageReceivedEventHandler::create(Box::new(move |view, args| {
             let (Some(view), Some(args)) = (view, args) else { return Ok(()) };
@@ -601,7 +637,7 @@ unsafe fn attach(
                 return Ok(());
             };
             if msg["uni"].as_str().is_some_and(|k| k.starts_with("pw-")) {
-                if let Some(reply) = passwords::page_message(&a, &source, &msg, private) {
+                if let Some(reply) = passwords::page_message(&a, &tab_label, &source, &msg, private) {
                     view.ExecuteScript(&HSTRING::from(reply), None)?;
                 }
             } else {
@@ -674,6 +710,7 @@ unsafe fn attach(
     let env = env.clone();
     let count = Rc::new(std::cell::Cell::new(0u32));
     let (e, tally) = (emit.clone(), count.clone());
+    let reported = Rc::new(std::cell::Cell::new(std::time::Instant::now()));
     core.add_WebResourceRequested(
         &WebResourceRequestedEventHandler::create(Box::new(move |view, args| {
             let (Some(view), Some(args)) = (view, args) else { return Ok(()) };
@@ -698,8 +735,20 @@ unsafe fn attach(
                 )?;
                 args.SetResponse(&response)?;
                 tally.set(tally.get() + 1);
-                e(json!({ "blocked": tally.get() }));
+                if tally.get() == 1 || reported.get().elapsed() > Duration::from_millis(400) {
+                    reported.set(std::time::Instant::now());
+                    e(json!({ "blocked": tally.get() }));
+                }
             }
+            Ok(())
+        })),
+        &mut token,
+    )?;
+
+    let (e, total) = (emit.clone(), count.clone());
+    core.add_NavigationCompleted(
+        &NavigationCompletedEventHandler::create(Box::new(move |_, _| {
+            e(json!({ "blocked": total.get() }));
             Ok(())
         })),
         &mut token,

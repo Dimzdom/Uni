@@ -278,7 +278,7 @@ fn on_profile<T: Send + 'static>(
         + Send
         + 'static,
 ) -> Result<T, String> {
-    let host = app.get_webview("host").ok_or("The web engine is still starting.")?;
+    let host = crate::engine::host(app)?;
     let (tx, rx) = mpsc::channel();
     host.with_webview(move |pw| unsafe {
         let profile = pw

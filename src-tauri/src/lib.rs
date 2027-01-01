@@ -1,8 +1,11 @@
 mod adblock;
 mod data;
+mod devtools;
 mod engine;
 mod extensions;
+mod hello;
 mod passwords;
+mod window_state;
 
 use tauri::{
     webview::WebviewBuilder,
@@ -42,6 +45,13 @@ pub fn run() {
             passwords::pw_delete,
             passwords::pw_answer,
             passwords::pw_import,
+            passwords::pw_export,
+            passwords::pw_update,
+            passwords::pw_status,
+            passwords::pw_unlock,
+            passwords::pw_lock,
+            passwords::pw_set_pin,
+            devtools::devtools_close,
         ]);
 
     // Development builds can use a throwaway profile, alongside a running Uni.
@@ -94,7 +104,9 @@ pub fn run() {
                 .no_redirection_bitmap(true)
                 .effects(EffectsBuilder::new().effect(Effect::Mica).build())
                 .center()
+                .visible(false)
                 .build()?;
+            let maximized = window_state::restore(&window);
 
             // The interface has its own browser profile so extensions can't touch it.
             let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
@@ -111,21 +123,22 @@ pub fn run() {
                 LogicalSize::new(size.width, size.height),
             )?;
 
-            // A hidden page that keeps the web profile alive for extensions and data.
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(e) = engine::create_host(&handle) {
-                    eprintln!("could not start web engine: {e}");
-                }
-            });
+            // Show, then maximize: maximizing a hidden window would lose its normal size.
+            // Both come after the interface exists so it follows the window.
+            window.show()?;
+            if maximized {
+                window.maximize()?;
+            }
             data::start_autosave(app.handle().clone());
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { .. } if window.label() == "main" => {
+                window_state::save(window);
                 window.state::<data::Data>().flush();
                 window.app_handle().exit(0);
             }
+            _ => {}
         })
         .run(tauri::generate_context!())
         .expect("error while running Uni");

@@ -27,6 +27,7 @@ adblock = { version = "0.14", default-features = false, features = ["embedded-do
 csv = "1"
 webview2-com = "0.39"
 windows-core = "0.62"
+windows-future = "0.3"
 
 [dependencies.windows]
 version = "0.62"
@@ -37,6 +38,11 @@ features = [
   "Win32_System_Com",
   "Win32_Security_Cryptography",
   "Win32_UI_Shell",
+  "Win32_UI_Accessibility",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_System_WinRT",
+  "Security_Credentials_UI",
+  "Foundation",
 ]
 
 # Fast rebuilds while developing, small and fast binary when shipping.

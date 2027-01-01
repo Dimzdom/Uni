@@ -1,25 +1,19 @@
 import { invoke } from '@tauri-apps/api/core'
-import { getCurrentWindow } from '@tauri-apps/api/window'
-import { ArrowLeft, ArrowRight, Columns2, Copy, Link, Lock, Minus, PanelLeft, Pin, RotateCw, Square, X, TriangleAlert, VenetianMask, ShieldCheck, ShieldOff } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowLeft, ArrowRight, Columns2, Link, Lock, PanelLeft, Pin, RotateCw, X, TriangleAlert, VenetianMask, ShieldCheck, ShieldOff } from 'lucide-react'
+import { useState } from 'react'
 import * as store from '../store'
+import WindowButtons from './WindowButtons'
+import { PanelButtons, type ChromeProps } from './parts'
 
-export default function TopBar({ onAddress }: { onAddress: () => void }) {
+type Props = Pick<ChromeProps, 'panel' | 'setPanel' | 'notice'> & { onAddress: () => void; horizontal: boolean }
+
+export default function TopBar({ onAddress, horizontal, panel, setPanel, notice }: Props) {
   const s = store.useStore()
   const tab = store.activeTab(s)
   const live = tab ? s.live[tab.id] : undefined
   const web = !!tab && !store.isPage(tab.url)
   const act = (action: string) => tab && invoke('tab_action', { id: tab.id, action })
-  const [maximized, setMaximized] = useState(false)
   const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    const win = getCurrentWindow()
-    const check = () => win.isMaximized().then(setMaximized)
-    check()
-    const sub = win.onResized(check)
-    return () => void sub.then((off) => off())
-  }, [])
 
   const url = web ? safeParse(tab.url) : null
   const site = url?.protocol.startsWith('http') ? url.hostname.replace(/^www\./, '') : null
@@ -33,7 +27,7 @@ export default function TopBar({ onAddress }: { onAddress: () => void }) {
   return (
     <header className="topbar" data-tauri-drag-region>
       <div className="nav">
-        <button title="Toggle sidebar (Ctrl+S)" onClick={store.toggleSidebar}><PanelLeft /></button>
+        {!horizontal && <button title="Toggle sidebar (Ctrl+S)" onClick={store.toggleSidebar}><PanelLeft /></button>}
         <button title="Back (Alt+Left)" disabled={!web || !live?.canBack} onClick={() => act('back')}><ArrowLeft /></button>
         <button title="Forward (Alt+Right)" disabled={!web || !live?.canForward} onClick={() => act('forward')}><ArrowRight /></button>
         <button title={live?.loading ? 'Stop' : 'Reload (Ctrl+R)'} disabled={!web} onClick={() => act(live?.loading ? 'stop' : 'reload')}>
@@ -75,12 +69,15 @@ export default function TopBar({ onAddress }: { onAddress: () => void }) {
       </div>
 
       <div className="window">
-        <button title="Split view (Ctrl+\)" className={s.split ? 'on' : ''} disabled={!web} onClick={() => store.toggleSplit()}><Columns2 /></button>
-        <button title="Minimize" onClick={() => getCurrentWindow().minimize()}><Minus /></button>
-        <button title={maximized ? 'Restore' : 'Maximize'} onClick={() => getCurrentWindow().toggleMaximize()}>
-          {maximized ? <Copy className="flip" /> : <Square />}
-        </button>
-        <button title="Close" className="close" onClick={() => getCurrentWindow().close()}><X /></button>
+        {horizontal && notice && <span className="bar-notice" role="status">{notice.text}</span>}
+        <button title="Split view (Ctrl+\\)" className={s.split ? 'on' : ''} disabled={!web} onClick={() => store.toggleSplit()}><Columns2 /></button>
+        {horizontal ? (
+          <>
+            <PanelButtons only="downloads" panel={panel} setPanel={setPanel} />
+            <PanelButtons only="extensions" panel={panel} setPanel={setPanel} />
+            <PanelButtons only="menu" panel={panel} setPanel={setPanel} />
+          </>
+        ) : <WindowButtons />}
       </div>
     </header>
   )
