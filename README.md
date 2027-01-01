@@ -83,6 +83,13 @@ the Windows page that opens.
 Uni keeps itself up to date: it downloads new releases from GitHub, checks their signature, and shows
 an **Update** button when one is ready. You can turn this off under **Settings → Browsing**.
 
+Or with [Scoop](https://scoop.sh):
+
+```
+scoop bucket add uni https://github.com/Dimzdom/Uni
+scoop install uni/uni
+```
+
 ## Using Uni
 
 ### Tabs and spaces
