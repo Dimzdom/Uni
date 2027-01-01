@@ -12,10 +12,12 @@ use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager};
 use windows::core::w;
 use windows::Win32::{
-    Foundation::{HWND, LPARAM, RECT, WPARAM},
+    Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::Gdi::{CreateRectRgn, SetWindowRgn},
     UI::{
         Accessibility::{SetWinEventHook, HWINEVENTHOOK},
+        Input::KeyboardAndMouse::SetFocus,
+        Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::*,
     },
 };
@@ -98,7 +100,33 @@ unsafe extern "system" fn on_window(
     let frame = WS_POPUP.0 | WS_CAPTION.0 | WS_THICKFRAME.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
     SetWindowLongPtrW(hwnd, GWL_STYLE, ((style & !frame) | WS_CHILD.0 | WS_CLIPSIBLINGS.0) as isize);
     let _ = SetParent(hwnd, Some(main));
+    let _ = SetWindowSubclass(main, Some(on_main), 1, 0);
     let _ = app.emit_to("ui", "devtools-opened", id);
+}
+
+/// A window that has become a child is never "activated", so clicking in DevTools would not
+/// give it the keyboard. The main window hears about clicks in its children; pass focus on.
+unsafe extern "system" fn on_main(
+    main: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _: usize,
+    _: usize,
+) -> LRESULT {
+    let button = (wparam.0 & 0xffff) as u32;
+    if message == WM_PARENTNOTIFY && matches!(button, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN) {
+        let at = POINT { x: (lparam.0 & 0xffff) as i16 as i32, y: (lparam.0 >> 16) as i16 as i32 };
+        let hit = ChildWindowFromPointEx(main, at, CWP_SKIPINVISIBLE);
+        if DOCKED.lock().unwrap_or_else(|e| e.into_inner()).contains(&(hit.0 as isize)) {
+            let view = FindWindowExW(Some(hit), None, w!("Chrome_RenderWidgetHostHWND"), None);
+            let _ = SetFocus(Some(hit));
+            if let Ok(view) = view {
+                let _ = SetFocus(Some(view));
+            }
+        }
+    }
+    DefSubclassProc(main, message, wparam, lparam)
 }
 
 /// Show the panels the interface asked for and hide the rest. Call on the UI thread.

@@ -146,6 +146,8 @@ pub fn run() {
                     .background_color(Color(0, 0, 0, 0))
                     .browser_accelerator_keys(false)
                     .zoom_hotkeys_enabled(false)
+                    // The interface can reach passwords, so only development builds may inspect it.
+                    .devtools(cfg!(debug_assertions))
                     .disable_drag_drop_handler()
                     .auto_resize(),
                 LogicalPosition::new(0.0, 0.0),

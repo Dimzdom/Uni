@@ -83,6 +83,8 @@ fn builder(app: &AppHandle, label: &str) -> tauri::Result<WebviewBuilder<tauri::
     Ok(WebviewBuilder::new(label, blank)
         .data_directory(web_dir(app)?)
         .browser_extensions_enabled(true)
+        // Ctrl with plus, minus, 0 or the wheel.
+        .zoom_hotkeys_enabled(true)
         .additional_browser_args(BROWSER_ARGS)
         .disable_drag_drop_handler())
 }
@@ -794,12 +796,18 @@ unsafe fn attach(
                 // A tab opened only to fetch a file has nothing to show, so close it.
                 // Its view must outlive the download, so it is only hidden until then.
                 let blank = view.is_some_and(|v| text(|p| v.Source(p)) == "about:blank");
-                if blank {
-                    let _ = a.emit_to("ui", "forget-tab", &tab);
-                }
                 if let Some(args) = args {
-                    args.SetHandled(true)?; // Uni draws its own download list.
-                    track_download(&a, args.DownloadOperation()?, blank.then(|| label(&tab)))?;
+                    let op = args.DownloadOperation()?;
+                    // SmartScreen holds programs until you choose to keep them, and only
+                    // WebView2's own pop-up can ask. Everything else stays in Uni's list.
+                    let program = is_program(&text(|p| op.ResultFilePath(p)));
+                    args.SetHandled(!program)?;
+                    // The pop-up belongs to this page, so the page has to stay for it.
+                    let spare = blank && !program;
+                    if spare {
+                        let _ = a.emit_to("ui", "forget-tab", &tab);
+                    }
+                    track_download(&a, op, spare.then(|| label(&tab)))?;
                 }
                 Ok(())
             })),
@@ -931,6 +939,15 @@ unsafe fn hide_ads(view: &ICoreWebView2) -> windows::core::Result<()> {
             hide(&target, &adblock::generic_selectors(&classes, &ids, &exceptions))
         })),
     )
+}
+
+/// Files that run when opened.
+fn is_program(path: &str) -> bool {
+    std::path::Path::new(path).extension().is_some_and(|e| {
+        ["exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "bat", "cmd", "com", "scr", "ps1", "vbs", "jar", "reg", "dll"]
+            .iter()
+            .any(|x| e.eq_ignore_ascii_case(x))
+    })
 }
 
 unsafe fn track_download(

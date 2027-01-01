@@ -17,6 +17,20 @@ import { useAutoUpdate } from './update'
 
 export interface Offer { site: string; username: string; update: boolean }
 
+/** Keys that act on the page itself. */
+function pageAction(e: KeyboardEvent) {
+  if (e.altKey) return null
+  if (e.key === 'F12') return 'devtools'
+  if (e.key === 'F5') return 'reload'
+  if (!e.ctrlKey) return null
+  if (e.shiftKey && e.code === 'KeyI') return 'devtools'
+  if (e.key === '+' || e.key === '=') return 'zoomIn'
+  if (e.key === '-' || e.key === '_') return 'zoomOut'
+  if (e.key === '0') return 'zoomReset'
+  if (e.shiftKey) return null
+  return e.code === 'KeyR' ? 'reload' : e.code === 'KeyP' ? 'print' : null
+}
+
 /** Gap between the two halves of a split view. */
 const GAP = 8
 
@@ -115,6 +129,13 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const action = pageAction(e)
+      if (action) {
+        e.preventDefault()
+        const current = store.activeTab()
+        if (current && !store.isPage(current.url)) invoke('tab_action', { id: current.id, action })
+        return
+      }
       if (!e.ctrlKey || e.altKey) return
       const key = e.key.toLowerCase()
       const ours = e.shiftKey ? ['t', 'n', 'e', 'm', 'tab'] : [...'twlsdhje,\\123456789', 'tab']

@@ -223,7 +223,7 @@ export function DownloadRow({ item }: { item: DownloadItem }) {
     <div className="download">
       <button className="name" title={item.path} disabled={item.state !== 'done'} onClick={() => act('open')}>{item.name}</button>
       <small>
-        {item.state === 'active' ? `${size(item.received)}${item.total > 0 ? ` of ${size(item.total)}` : ''}` : item.state === 'done' ? size(item.received) : 'Download stopped'}
+        {item.state === 'active' && item.total > 0 && item.received >= item.total ? 'Waiting for you to choose Keep' : item.state === 'active' ? `${size(item.received)}${item.total > 0 ? ` of ${size(item.total)}` : ''}` : item.state === 'done' ? size(item.received) : 'Download stopped'}
       </small>
       {item.state === 'active'
         ? <button className="link" onClick={() => act('cancel')}>Cancel</button>
