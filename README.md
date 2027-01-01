@@ -164,6 +164,11 @@ applied for. Committer, reviewer and approver: [Dimzdom](https://github.com/Dimz
 
 [Privacy policy](https://dimzdom.github.io/Uni/privacy.html)
 
+## Downloads
+
+Uni asks before keeping a downloaded program. If you prefer Edge’s own pop-up, choose it under
+**Settings → Browsing → Download warnings**.
+
 ## Building from source
 
 You need [Node.js](https://nodejs.org), [Rust](https://rustup.rs) and the Visual Studio C++ build

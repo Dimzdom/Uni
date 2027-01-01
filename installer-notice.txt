@@ -1,0 +1,21 @@
+Uni is free, open source software under the MIT License, provided without warranty.
+https://github.com/Dimzdom/Uni/blob/main/LICENSE
+
+PRIVACY
+
+Uni has no account, telemetry or servers of its own. Your history, passwords and
+settings stay on this PC.
+
+Uni does connect to other services:
+ - the websites you visit and your search engine
+ - Google, to suggest searches as you type (can be turned off)
+ - publishers of ad-blocking filter lists (off when blocking is off)
+ - GitHub, to check for updates (can be turned off) and for the mod marketplace
+ - the Chrome Web Store, when you install an extension
+ - Microsoft, through the Edge WebView2 engine
+
+You can change these during setup or later in Settings.
+Full privacy policy: https://dimzdom.github.io/Uni/privacy.html
+
+Uni adds itself to the list of browsers in Windows. It does not make itself the
+default. Uninstall it from Windows Settings, under Installed apps.

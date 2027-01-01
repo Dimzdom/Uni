@@ -62,6 +62,7 @@ pub fn site_of(url: &str) -> Option<String> {
 
 /// Returns true when the settings actually changed.
 pub fn configure(app: &AppHandle, next: Config) -> bool {
+    let was_enabled = CONFIG.read().unwrap().enabled;
     let (changed, cookies_changed) = {
         let mut config = CONFIG.write().unwrap();
         let changed = *config != next;
@@ -69,8 +70,9 @@ pub fn configure(app: &AppHandle, next: Config) -> bool {
         *config = next;
         (changed, cookies)
     };
-    // The first call also starts the initial load.
-    if !LOADED.swap(true, Ordering::SeqCst) {
+    // The first call also starts the initial load, and so does switching blocking back on.
+    let enabled = CONFIG.read().unwrap().enabled;
+    if !LOADED.swap(true, Ordering::SeqCst) || (enabled && !was_enabled) {
         load(app, false);
     } else if cookies_changed {
         load(app, true);
@@ -198,7 +200,7 @@ fn load(app: &AppHandle, reparse_only: bool) {
             .into_iter()
             .filter(|u| age(&file(u)).is_none_or(|a| !reparse_only && a > MAX_AGE))
             .collect();
-        if stale.is_empty() {
+        if stale.is_empty() || !CONFIG.read().unwrap().enabled {
             return;
         }
         update(&stale, &file);

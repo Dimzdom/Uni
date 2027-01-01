@@ -11,7 +11,7 @@ import { PRESETS } from '../theme'
 export type Panel = 'extensions' | 'downloads' | 'menu' | null
 export interface DownloadItem {
   id: number; name: string; path: string; url: string
-  received: number; total: number; state: 'active' | 'done' | 'failed'
+  received: number; total: number; state: 'active' | 'done' | 'failed' | 'review'
 }
 export interface Menu { x: number; y: number; items: ([string, () => void] | null)[] }
 /** `within` keeps the menu inside a column, where no page can be drawn over it. */
@@ -223,10 +223,15 @@ export function DownloadRow({ item }: { item: DownloadItem }) {
     <div className="download">
       <button className="name" title={item.path} disabled={item.state !== 'done'} onClick={() => act('open')}>{item.name}</button>
       <small>
-        {item.state === 'active' && item.total > 0 && item.received >= item.total ? 'Waiting for you to choose Keep' : item.state === 'active' ? `${size(item.received)}${item.total > 0 ? ` of ${size(item.total)}` : ''}` : item.state === 'done' ? size(item.received) : 'Download stopped'}
+        {item.state === 'active' && item.total > 0 && item.received >= item.total ? 'Waiting for you to choose Keep' : item.state === 'active' ? `${size(item.received)}${item.total > 0 ? ` of ${size(item.total)}` : ''}` : item.state === 'done' ? size(item.received) : item.state === 'review' ? 'Keep this program?' : 'Download stopped'}
       </small>
       {item.state === 'active'
         ? <button className="link" onClick={() => act('cancel')}>Cancel</button>
+        : item.state === 'review'
+        ? <>
+            <button className="link" onClick={() => act('keep')}>Keep</button>
+            <button className="link" onClick={() => act('delete')}>Delete</button>
+          </>
         : <>
             {item.state === 'done' && <button className="link" onClick={() => act('folder')}>Show in folder</button>}
             <button className="link" onClick={() => act('remove')}>Remove</button>

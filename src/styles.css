@@ -522,3 +522,12 @@ article .tile, .tile { max-width: none; padding: 0; margin: 0; }
 /* A downloaded update waits in the toolbar, where pages can't cover it. */
 .topbar button.update-ready { width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; margin-right: 6px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; }
 .topbar button.update-ready:hover { filter: brightness(1.08); }
+
+/* Privacy policy on first launch */
+.hero.privacy .mark { width: 120px; flex: none; }
+.policy { width: min(620px, 100%); max-height: 38vh; overflow-y: auto; text-align: left; padding: 16px 20px; margin: 8px 0 16px; border-radius: 12px; background: var(--raise); font-size: 13px; }
+.policy ul { margin: 8px 0 8px 18px; }
+.setup .policy li { display: list-item; width: auto; height: auto; background: none; margin-bottom: 4px; }
+.policy b { font-weight: 600; }
+.selectable { user-select: text; }
+.dialog .file { font-weight: 600; overflow-wrap: anywhere; }

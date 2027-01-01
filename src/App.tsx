@@ -6,7 +6,7 @@ import TopBar from './components/TopBar'
 import Sidebar from './components/Sidebar'
 import TabStrip from './components/TabStrip'
 import DevTools, { useDevTools } from './components/DevTools'
-import { ContextMenu, Panels, type ChromeProps, type Menu, type Panel } from './components/parts'
+import { ContextMenu, Panels, useDownloads, type ChromeProps, type Menu, type Panel } from './components/parts'
 import CommandBar, { type CommandMode } from './components/CommandBar'
 import InstallDialog, { type Extension } from './components/InstallDialog'
 import Pages from './components/Pages'
@@ -14,6 +14,8 @@ import Onboarding from './components/Onboarding'
 import { applyLook } from './theme'
 import { useModStyles } from './mods'
 import { useAutoUpdate } from './update'
+import PrivacyGate, { PRIVACY_VERSION } from './components/PrivacyGate'
+import KeepDialog from './components/KeepDialog'
 
 export interface Offer { site: string; username: string; update: boolean }
 
@@ -37,7 +39,12 @@ const GAP = 8
 export default function App() {
   useModStyles()
   const s = store.useStore()
-  useAutoUpdate(s.ready && s.settings.autoUpdate)
+  const accepted = s.settings.privacy >= PRIVACY_VERSION
+  useAutoUpdate(s.ready && accepted && s.settings.autoUpdate)
+  // A finished program waits for an answer. "Later" leaves it in the list.
+  const downloads = useDownloads()
+  const [later, setLater] = useState<number[]>([])
+  const review_ = downloads.find((d) => d.state === 'review' && !later.includes(d.id))
   const tab = store.activeTab(s)
   const [command, setCommand] = useState<CommandMode | null>(null)
   const [review, setReview] = useState<Extension | null>(null)
@@ -58,12 +65,13 @@ export default function App() {
   const horizontal = look.tabs === 'horizontal'
   // With tabs on top, menus drop over the page, so the page has to step aside for them.
   const dropdown = horizontal && (panel !== null || menu !== null || offer !== null)
-  const overlay = command !== null || review !== null || dropdown
-  const setup = s.ready && !s.setupDone
+  const overlay = command !== null || review !== null || !!review_ || dropdown
+  const gated = s.ready && !accepted
+  const setup = s.ready && (!s.setupDone || gated)
 
   const shortcut = useCallback((key: string, shift: boolean) => {
     const now = store.get()
-    if (!now.setupDone) return
+    if (!now.setupDone || now.settings.privacy < PRIVACY_VERSION) return
     const current = store.activeTab(now)
     const ordered = now.tabs.filter((t) => t.kind === 'fav' || t.spaceId === now.spaceId)
     const order: store.Kind[] = ['fav', 'pinned', 'today']
@@ -148,7 +156,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [shortcut])
 
-  const { theme, adblock, cookies, allow, sleepMinutes, pipAuto, pipSize } = s.settings
+  const { theme, adblock, cookies, allow, sleepMinutes, pipAuto, pipSize, downloadWarnings } = s.settings
   const dark = theme === 'dark' || (theme === 'system' && systemDark)
   const space = s.spaces.find((x) => x.id === s.spaceId)
   const colors: [string, string] = tab?.private ? ['#8a3ffc', '#35125e'] : space?.colors ?? [look.color, look.color2]
@@ -162,8 +170,9 @@ export default function App() {
   useLayoutEffect(() => applyLook(look, dark, colors), [look, dark, colors[0], colors[1]])
   useEffect(() => {
     if (!s.ready) return
-    invoke('set_prefs', { prefs: { theme, dark, material: look.material, adblock, cookies, allow, pipAuto, pipSize } })
-  }, [s.ready, theme, dark, look.material, adblock, cookies, allow, pipAuto, pipSize])
+    // Nothing is fetched before the privacy policy is accepted.
+    invoke('set_prefs', { prefs: { theme, dark, material: look.material, adblock: accepted && adblock, cookies, allow, pipAuto, pipSize, edgeWarnings: downloadWarnings === 'edge' } })
+  }, [s.ready, accepted, theme, dark, look.material, adblock, cookies, allow, pipAuto, pipSize, downloadWarnings])
 
   useEffect(() => {
     const show = (e: Event) => setNotice({ text: (e as CustomEvent<string>).detail })
@@ -294,11 +303,11 @@ export default function App() {
   return (
     <div className={`app${layout}${fullscreen ? ' full' : ''}${setup ? ' setting-up' : ''}`}>
       <i className="grain" />
-      {horizontal && <TabStrip {...chrome} />}
+      {horizontal && !gated && <TabStrip {...chrome} />}
       <TopBar onAddress={() => setCommand('current')} horizontal={horizontal} panel={panel} setPanel={setPanel} notice={notice} />
-      {!horizontal && <Sidebar {...chrome} />}
+      {!horizontal && !gated && <Sidebar {...chrome} />}
       <main ref={stage} className="stage">
-        {tab && store.isPage(tab.url) && <Pages tab={tab} onSearch={() => setCommand('current')} />}
+        {!gated && tab && store.isPage(tab.url) && <Pages tab={tab} onSearch={() => setCommand('current')} />}
         {webTab && overlay && still && <img className="still" src={still} alt="" />}
       </main>
       <DevTools dev={dev} />
@@ -309,7 +318,8 @@ export default function App() {
         </>
       )}
       {menu && <ContextMenu menu={menu} close={() => setMenu(null)} />}
-      {setup && <Onboarding />}
+      {gated ? <PrivacyGate /> : setup && <Onboarding />}
+      {review_ && !setup && <KeepDialog item={review_} onLater={() => setLater([...later, review_.id])} />}
       {command && <CommandBar mode={command} onClose={() => setCommand(null)} />}
       {review && <InstallDialog extension={review} onClose={(text) => {
         setReview(null)

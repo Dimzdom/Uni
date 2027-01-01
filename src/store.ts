@@ -39,6 +39,9 @@ export interface Settings {
   star: { done: boolean; opened: number; next: number }
   defaultAsk: { done: boolean; next: number }
   autoUpdate: boolean
+  downloadWarnings: 'uni' | 'edge'
+  /** Which version of the privacy policy has been accepted. */
+  privacy: number
 }
 export interface Saved {
   spaces: Space[]
@@ -106,6 +109,7 @@ const initial = (): State => ({
     star: { done: false, opened: 0, next: 0 },
     defaultAsk: { done: false, next: 0 },
     autoUpdate: true,
+    downloadWarnings: 'uni', privacy: 0,
   },
   live: {},
   split: null,

@@ -94,6 +94,7 @@ export default function Onboarding() {
                 <Switch label="Block ads and trackers" help="Uses EasyList, EasyPrivacy and uBlock Origin’s lists." checked={s.settings.adblock} onChange={(adblock) => store.setSettings({ adblock })} />
                 <Switch label="Hide cookie banners" checked={s.settings.cookies} onChange={(cookies) => store.setSettings({ cookies })} />
                 <Switch label="Search suggestions" help="Sends what you type to Google." checked={s.settings.suggestions} onChange={(suggestions) => store.setSettings({ suggestions })} />
+                <Switch label="Update automatically" help="Checks GitHub for new versions." checked={s.settings.autoUpdate} onChange={(autoUpdate) => store.setSettings({ autoUpdate })} />
               </>
             )}
             {name === 'sites' && (

@@ -448,10 +448,16 @@ pub struct Prefs {
     pip_auto: bool,
     #[serde(rename = "pipSize")]
     pip_size: String,
+    #[serde(rename = "edgeWarnings")]
+    edge_warnings: bool,
 }
+
+/// Whether downloaded programs get Edge's own pop-up instead of Uni's question.
+static EDGE_WARNINGS: AtomicBool = AtomicBool::new(false);
 
 #[tauri::command]
 pub async fn set_prefs(app: AppHandle, prefs: Prefs) {
+    EDGE_WARNINGS.store(prefs.edge_warnings, Ordering::Relaxed);
     pip::configure(prefs.pip_auto, &prefs.pip_size);
     let changed = adblock::configure(
         &app,
@@ -507,16 +513,31 @@ pub async fn clear_data(app: AppHandle) {
 #[tauri::command]
 pub async fn download_action(app: AppHandle, id: u64, action: String) {
     let data = app.state::<Data>();
-    let path = data
+    let found = data
         .downloads
         .lock()
         .unwrap()
         .iter()
         .find(|d| d.id == id)
-        .map(|d| d.path.clone());
-    let Some(path) = path else { return };
+        .map(|d| (d.path.clone(), d.state.clone()));
+    let Some((path, state)) = found else { return };
     match action.as_str() {
-        "open" => drop(open::that_detached(path)),
+        "keep" if state == "review" => {
+            if let Some(d) = data.downloads.lock().unwrap().iter_mut().find(|d| d.id == id) {
+                d.state = "done".into();
+            }
+            data.dirty.store(true, Ordering::Relaxed);
+            let _ = app.emit_to("ui", "downloads", ());
+        }
+        "delete" if state == "review" => {
+            if std::fs::remove_file(&path).is_ok() || !std::path::Path::new(&path).exists() {
+                data.downloads.lock().unwrap().retain(|d| d.id != id);
+                data.dirty.store(true, Ordering::Relaxed);
+                let _ = app.emit_to("ui", "downloads", ());
+            }
+        }
+        // Nothing runs until it has been kept.
+        "open" if state == "done" => drop(open::that_detached(path)),
         "folder" => drop(
             std::process::Command::new("explorer")
                 .arg("/select,")
@@ -801,13 +822,33 @@ unsafe fn attach(
                     // SmartScreen holds programs until you choose to keep them, and only
                     // WebView2's own pop-up can ask. Everything else stays in Uni's list.
                     let program = is_program(&text(|p| op.ResultFilePath(p)));
-                    args.SetHandled(!program)?;
+                    let edge = EDGE_WARNINGS.load(Ordering::Relaxed);
+                    let popup = program && edge;
+                    args.SetHandled(!popup)?;
                     // The pop-up belongs to this page, so the page has to stay for it.
-                    let spare = blank && !program;
+                    let spare = blank && !popup;
                     if spare {
                         let _ = a.emit_to("ui", "forget-tab", &tab);
                     }
-                    track_download(&a, op, spare.then(|| label(&tab)))?;
+                    track_download(&a, op, spare.then(|| label(&tab)), program && !edge)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+    }
+
+    // Uni asks about programs itself, so the engine shouldn't also hold them for their type.
+    // SmartScreen stays on; only this hold, which Uni's list can't answer, is lifted.
+    if let Ok(v) = core.cast::<ICoreWebView2_26>() {
+        v.add_SaveFileSecurityCheckStarting(
+            &SaveFileSecurityCheckStartingEventHandler::create(Box::new(|_, args| {
+                if let Some(args) = args {
+                    // Only for the files Uni goes on to ask about.
+                    let path = text(|p| args.FilePath(p));
+                    if !EDGE_WARNINGS.load(Ordering::Relaxed) && is_program(&path) {
+                        args.SetSuppressDefaultPolicy(true)?;
+                    }
                 }
                 Ok(())
             })),
@@ -944,7 +985,11 @@ unsafe fn hide_ads(view: &ICoreWebView2) -> windows::core::Result<()> {
 /// Files that run when opened.
 fn is_program(path: &str) -> bool {
     std::path::Path::new(path).extension().is_some_and(|e| {
-        ["exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "bat", "cmd", "com", "scr", "ps1", "vbs", "jar", "reg", "dll"]
+        [
+            "exe", "msi", "msp", "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "application",
+            "bat", "cmd", "com", "scr", "pif", "cpl", "msc", "hta", "ps1", "psm1", "vbs", "vbe", "js", "jse",
+            "wsf", "wsh", "jar", "reg", "inf", "lnk", "dll",
+        ]
             .iter()
             .any(|x| e.eq_ignore_ascii_case(x))
     })
@@ -954,6 +999,8 @@ unsafe fn track_download(
     app: &AppHandle,
     op: ICoreWebView2DownloadOperation,
     spare_view: Option<String>,
+    // Ask whether to keep it once it has arrived.
+    review: bool,
 ) -> windows::core::Result<()> {
     let id = data::now();
     let path = text(|p| op.ResultFilePath(p));
@@ -996,6 +1043,8 @@ unsafe fn track_download(
             if let Some(d) = data.downloads.lock().unwrap().iter_mut().find(|d| d.id == id) {
                 d.received = received;
                 d.state = match state {
+                    // The answer may already be in.
+                    COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED if review && d.state != "done" => "review",
                     COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED => "done",
                     COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED => "failed",
                     _ => "active",

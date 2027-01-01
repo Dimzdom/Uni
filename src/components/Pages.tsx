@@ -233,6 +233,13 @@ function SettingsPage({ initial = 'Appearance' }: { initial?: Section }) {
             <h2>Browsing</h2>
             <DefaultSetting />
             <UpdateSetting />
+            <label className="setting">
+              <span>Download warnings<small>Who asks before a downloaded program is kept. SmartScreen protection stays on either way.</small></span>
+              <select value={settings.downloadWarnings} onChange={(e) => store.setSettings({ downloadWarnings: e.target.value as store.Settings['downloadWarnings'] })}>
+                <option value="uni">Uni</option>
+                <option value="edge">Edge pop-up</option>
+              </select>
+            </label>
             <Switch label="Reopen tabs on startup" help="Off starts fresh each time. Favorites and pinned tabs always come back." checked={settings.restoreTabs} onChange={(restoreTabs) => store.setSettings({ restoreTabs })} />
             <label className="setting">
               <span>Search engine<small>Used by the address bar.</small></span>
