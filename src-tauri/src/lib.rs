@@ -1,0 +1,141 @@
+mod adblock;
+mod data;
+mod engine;
+mod extensions;
+mod passwords;
+
+use tauri::{
+    webview::WebviewBuilder,
+    window::{Color, Effect, EffectsBuilder, WindowBuilder},
+    Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowEvent,
+};
+
+pub fn run() {
+    let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
+        Box::new(tauri::generate_handler![
+            engine::layout,
+            engine::tab_navigate,
+            engine::tab_action,
+            engine::tab_close,
+            engine::tab_sleep,
+            engine::snapshot,
+            engine::set_prefs,
+            engine::clear_data,
+            engine::download_action,
+            data::load_state,
+            data::save_state,
+            data::history_query,
+            data::history_delete,
+            data::suggest,
+            data::downloads,
+            extensions::ext_list,
+            extensions::ext_set_enabled,
+            extensions::ext_remove,
+            extensions::ext_confirm,
+            extensions::ext_load_unpacked,
+            startup_url,
+            adblock::ads_status,
+            adblock::ads_update,
+            passwords::pw_list,
+            passwords::pw_reveal,
+            passwords::pw_add,
+            passwords::pw_delete,
+            passwords::pw_answer,
+            passwords::pw_import,
+        ]);
+
+    // Development builds can use a throwaway profile, alongside a running Uni.
+    let scratch = cfg!(debug_assertions)
+        .then(|| std::env::var_os("UNI_DATA_DIR"))
+        .flatten()
+        .map(std::path::PathBuf::from);
+
+    let mut builder = tauri::Builder::default();
+    if scratch.is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(url) = web_arg(args.into_iter()) {
+                let _ = app.emit_to("ui", "open-url", url);
+            }
+            if let Some(w) = app.get_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }));
+    }
+    builder
+        .plugin(tauri_plugin_dialog::init())
+        // Web pages and extensions must never reach app commands.
+        .invoke_handler(move |invoke| {
+            if invoke.message.webview_ref().label() != "ui" {
+                invoke.resolver.reject("forbidden");
+                return true;
+            }
+            handler(invoke)
+        })
+        .setup(move |app| {
+            let dir = match &scratch {
+                Some(dir) => dir.clone(),
+                None => app.path().app_local_data_dir()?,
+            };
+            std::fs::create_dir_all(&dir)?;
+            let store = data::Data::open(dir.clone());
+            app.manage(passwords::Vault::open(&store));
+            app.manage(store);
+            app.manage(engine::Engine::default());
+
+            let window = WindowBuilder::new(app, "main")
+                .title("Uni")
+                .inner_size(1360.0, 860.0)
+                .min_inner_size(760.0, 480.0)
+                .decorations(false)
+                .transparent(true)
+                .shadow(true)
+                // Without this Windows paints an opaque white surface over Mica.
+                .no_redirection_bitmap(true)
+                .effects(EffectsBuilder::new().effect(Effect::Mica).build())
+                .center()
+                .build()?;
+
+            // The interface has its own browser profile so extensions can't touch it.
+            let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
+            window.add_child(
+                WebviewBuilder::new("ui", WebviewUrl::App("index.html".into()))
+                    .data_directory(dir.join("ui-profile"))
+                    .transparent(true)
+                    .background_color(Color(0, 0, 0, 0))
+                    .browser_accelerator_keys(false)
+                    .zoom_hotkeys_enabled(false)
+                    .disable_drag_drop_handler()
+                    .auto_resize(),
+                LogicalPosition::new(0.0, 0.0),
+                LogicalSize::new(size.width, size.height),
+            )?;
+
+            // A hidden page that keeps the web profile alive for extensions and data.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = engine::create_host(&handle) {
+                    eprintln!("could not start web engine: {e}");
+                }
+            });
+            data::start_autosave(app.handle().clone());
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { .. } = event {
+                window.state::<data::Data>().flush();
+                window.app_handle().exit(0);
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Uni");
+}
+
+fn web_arg(mut args: impl Iterator<Item = String>) -> Option<String> {
+    args.find(|a| a.starts_with("http://") || a.starts_with("https://"))
+}
+
+#[tauri::command]
+fn startup_url() -> Option<String> {
+    web_arg(std::env::args().skip(1))
+}

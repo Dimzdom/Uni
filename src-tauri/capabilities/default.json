@@ -1,0 +1,13 @@
+{
+  "identifier": "ui",
+  "description": "Only Uni's own interface may talk to the app. Web pages get nothing.",
+  "webviews": ["ui"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-close"
+  ]
+}
