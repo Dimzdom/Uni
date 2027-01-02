@@ -8,6 +8,7 @@ use std::{
     collections::HashSet,
     sync::{LazyLock, Mutex, OnceLock},
 };
+use crate::engine::{cut, Cover};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager};
 use windows::core::w;
@@ -130,7 +131,7 @@ unsafe extern "system" fn on_main(
 }
 
 /// Show the panels the interface asked for and hide the rest. Call on the UI thread.
-pub fn arrange(docks: &[Dock], scale: f64) {
+pub fn arrange(docks: &[Dock], cover: Option<Cover>, scale: f64) {
     let docked = DOCKED.lock().unwrap_or_else(|e| e.into_inner()).clone();
     for id in docked {
         let hwnd = HWND(id as *mut _);
@@ -150,7 +151,11 @@ pub fn arrange(docks: &[Dock], scale: f64) {
                         SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
                     );
                     // Clip away the title bar and border the window draws for itself.
-                    SetWindowRgn(hwnd, Some(CreateRectRgn(side, top, side + w, top + h)), true);
+                    let region = CreateRectRgn(side, top, side + w, top + h);
+                    if let Some(cover) = cover {
+                        cut(region, cover, scale, px(d.x) - side, px(d.y) - top);
+                    }
+                    SetWindowRgn(hwnd, Some(region), true);
                 }
                 None => {
                     let _ = ShowWindow(hwnd, SW_HIDE);

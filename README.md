@@ -46,7 +46,7 @@ compiled, and the installer is only a few megabytes.
 | **Passwords** | An encrypted vault with CSV import and export, and an optional Windows PIN lock. |
 | **Picture in picture** | A playing video floats when you switch away, and comes back when you return. |
 | **Mods** | Restyle the browser or change websites. Write your own, or get them from the marketplace. |
-| **Appearance** | Any two colors, per space if you like. Mica, Mica Alt, Acrylic or solid, transparency, grain, layout and typeface. |
+| **Appearance** | Any two colors, per space if you like. Mica, Mica Alt, Acrylic or solid, transparency, grain, layout and typeface. The sidebar can stay put or hide until you point at the window edge. |
 | **Developer tools** | Docked inside the window, at the bottom or on the right. |
 
 ## Screenshots
@@ -123,7 +123,7 @@ Windows Hello before passwords are shown, changed or filled.
 | Ctrl+W, Ctrl+Shift+T | Close, reopen |
 | Ctrl+Tab, Ctrl+1–9 | Switch tabs |
 | Ctrl+Shift+N | Private tab |
-| Ctrl+S | Hide the sidebar |
+| Ctrl+S | Hide the sidebar, or bring out an auto-hiding one |
 | Ctrl+D | Pin or unpin |
 | Ctrl+\ | Split view |
 | Ctrl+H, Ctrl+J, Ctrl+Shift+E, Ctrl+, | History, downloads, extensions, settings |

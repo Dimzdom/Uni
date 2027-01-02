@@ -29,7 +29,7 @@ use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     core::{Interface, BOOL, HSTRING, PWSTR},
     Win32::{
-        Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn},
+        Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, HRGN, RGN_DIFF},
         System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET},
         UI::{Input::KeyboardAndMouse::GetKeyState, Shell::SHCreateMemStream},
     },
@@ -68,6 +68,24 @@ pub struct View {
     w: f64,
     h: f64,
     radius: f64,
+}
+
+/// Where the interface is drawn over the pages, as the auto-hiding sidebar is.
+#[derive(Deserialize, Clone, Copy)]
+pub struct Cover {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+/// Cut `cover` out of a native window's region, so the interface beneath shows and takes the
+/// mouse there. `x` and `y` are where the region starts in the main window, in pixels.
+pub unsafe fn cut(region: HRGN, cover: Cover, scale: f64, x: i32, y: i32) {
+    let px = |n: f64| (n * scale).round() as i32;
+    let hole = CreateRectRgn(px(cover.x) - x, px(cover.y) - y, px(cover.x + cover.w) - x, px(cover.y + cover.h) - y);
+    CombineRgn(Some(region), Some(region), Some(hole), RGN_DIFF);
+    let _ = DeleteObject(hole.into());
 }
 
 fn label(id: &str) -> String {
@@ -151,6 +169,7 @@ pub async fn layout(
     views: Vec<View>,
     docks: Vec<devtools::Dock>,
     current: Vec<String>,
+    cover: Option<Cover>,
 ) -> Result<(), String> {
     let engine = app.state::<Engine>();
     let _guard = engine.lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -180,7 +199,7 @@ pub async fn layout(
         .map_err(|e| e.to_string())?;
         view.show().map_err(|e| e.to_string())?;
         set_memory(&app, &label(&v.id), true);
-        let (w, h, radius) = (v.w, v.h, v.radius);
+        let (x, y, w, h, radius) = (v.x, v.y, v.w, v.h, v.radius);
         let scale = app
             .get_window("main")
             .and_then(|m| m.scale_factor().ok())
@@ -189,8 +208,12 @@ pub async fn layout(
             let mut hwnd = Default::default();
             if pw.controller().ParentWindow(&mut hwnd).is_ok() {
                 let px = |n: f64| (n * scale).round() as i32;
-                let region = (radius > 0.0).then(|| {
-                    CreateRoundRectRgn(0, 0, px(w) + 1, px(h) + 1, px(radius * 2.0), px(radius * 2.0))
+                let region = (radius > 0.0 || cover.is_some()).then(|| {
+                    let region = CreateRoundRectRgn(0, 0, px(w) + 1, px(h) + 1, px(radius * 2.0), px(radius * 2.0));
+                    if let Some(cover) = cover {
+                        cut(region, cover, scale, px(x), px(y));
+                    }
+                    region
                 });
                 // Windows takes ownership of the region.
                 SetWindowRgn(hwnd, region, true);
@@ -201,7 +224,7 @@ pub async fn layout(
         .get_window("main")
         .and_then(|m| m.scale_factor().ok())
         .unwrap_or(1.0);
-    app.run_on_main_thread(move || devtools::arrange(&docks, scale))
+    app.run_on_main_thread(move || devtools::arrange(&docks, cover, scale))
         .map_err(|e| e.to_string())
 }
 

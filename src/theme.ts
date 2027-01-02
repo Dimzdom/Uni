@@ -16,6 +16,8 @@ export interface Look {
   gap: number
   sidebarSide: 'left' | 'right'
   sidebarWidth: number
+  /** Keep the sidebar hidden until the pointer reaches its edge. */
+  sidebarAutoHide: boolean
   density: 'compact' | 'cozy' | 'roomy'
   favColumns: number
   font: 'onest' | 'system' | 'serif' | 'mono'
@@ -30,7 +32,7 @@ export interface Look {
 export const DEFAULT_LOOK: Look = {
   color: '#7c4dff', color2: '#2b1b6b', accent: '#9d7bff', accentFollows: true,
   strength: 22, clear: 45, material: 'mica', grain: 18, grainSize: 1,
-  radius: 10, gap: 8, sidebarSide: 'left', sidebarWidth: 248, density: 'cozy', favColumns: 3,
+  radius: 10, gap: 8, sidebarSide: 'left', sidebarWidth: 248, sidebarAutoHide: false, density: 'cozy', favColumns: 3,
   font: 'onest', tabs: 'vertical', newTab: 'clean', backdrop: true, clock: true, clock24: false, motion: true,
 }
 

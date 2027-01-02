@@ -5,7 +5,7 @@ import * as store from '../store'
 import Favicon from './Favicon'
 import { PanelButtons, Panels, spaceMenu, tabMenu, useTabDrag, type ChromeProps, type Menu } from './parts'
 
-export default function Sidebar(props: ChromeProps) {
+export default function Sidebar(props: ChromeProps & { onEditing: (editing: boolean) => void }) {
   const { panel, setPanel, onNewTab } = props
   const s = store.useStore()
   const aside = useRef<HTMLElement>(null)
@@ -66,7 +66,12 @@ export default function Sidebar(props: ChromeProps) {
     ) : <span onDoubleClick={() => setRenaming(id)}>{value}</span>
 
   return (
-    <aside ref={aside} className="sidebar">
+    <aside
+      ref={aside} className="sidebar"
+      // Typing a new name must not be cut short by the sidebar hiding.
+      onFocus={(e) => e.target.tagName === 'INPUT' && props.onEditing(true)}
+      onBlur={(e) => e.target.tagName === 'INPUT' && props.onEditing(false)}
+    >
       <div className="favorites" {...dropProps('favs', 'fav')}>
         {favorites.map((t) => (
           <div key={t.id} className={`fav${t.id === activeId ? ' active' : ''}${s.live[t.id] ? ' loaded' : ''}`}>

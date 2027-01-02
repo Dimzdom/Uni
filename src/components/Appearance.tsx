@@ -105,6 +105,7 @@ export function LayoutControls() {
       {look.tabs === 'vertical' && (
         <>
           <Segmented label="Sidebar" value={look.sidebarSide} options={[['left', 'Left'], ['right', 'Right']]} onChange={(sidebarSide) => setLook({ sidebarSide })} />
+          <Segmented label="Show sidebar" value={look.sidebarAutoHide ? 'auto' : 'always'} options={[['always', 'Always'], ['auto', 'Auto-hide']]} onChange={(v) => setLook({ sidebarAutoHide: v === 'auto' })} />
           <Slider label="Sidebar width" value={look.sidebarWidth} min={210} max={360} step={2} unit="px" onChange={(sidebarWidth) => setLook({ sidebarWidth })} />
           <Segmented label="Tab spacing" value={look.density} options={[['compact', 'Compact'], ['cozy', 'Cozy'], ['roomy', 'Roomy']]} onChange={(density) => setLook({ density })} />
           <Segmented label="Favorites per row" value={look.favColumns} options={[[2, '2'], [3, '3'], [4, '4'], [5, '5']]} onChange={(favColumns) => setLook({ favColumns })} />

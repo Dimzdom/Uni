@@ -16,6 +16,7 @@ import { useModStyles } from './mods'
 import { useAutoUpdate } from './update'
 import PrivacyGate, { PRIVACY_VERSION } from './components/PrivacyGate'
 import KeepDialog from './components/KeepDialog'
+import { TOP, useAutoHide } from './autohide'
 
 export interface Offer { site: string; username: string; update: boolean }
 
@@ -68,6 +69,15 @@ export default function App() {
   const overlay = command !== null || review !== null || !!review_ || dropdown
   const gated = s.ready && !accepted
   const setup = s.ready && (!s.setupDone || gated)
+  const right = look.sidebarSide === 'right'
+  const autoHide = !horizontal && look.sidebarAutoHide && !fullscreen
+  const sidebar = useAutoHide(autoHide && !setup, right, look.sidebarWidth, offer !== null)
+  // Clicks on a page never reach the interface, so what's open in the sidebar leaves with it.
+  useEffect(() => {
+    if (!autoHide || sidebar.open) return
+    setPanel(null)
+    setMenu(null)
+  }, [autoHide, sidebar.open])
 
   const shortcut = useCallback((key: string, shift: boolean) => {
     const now = store.get()
@@ -121,10 +131,15 @@ export default function App() {
         setNotice(null)
         setReview(payload)
       }),
-      listen('download-started', () => store.get().settings.look.tabs === 'vertical' && setPanel('downloads')),
+      listen('download-started', () => {
+        const { tabs, sidebarAutoHide } = store.get().settings.look
+        // An auto-hiding sidebar keeps out of the way; its download button shows a dot.
+        if (tabs === 'vertical' && !sidebarAutoHide) setPanel('downloads')
+      }),
       listen<Offer>('password-offer', ({ payload }) => {
         setOffer(payload)
-        if (!store.get().sidebar && store.get().settings.look.tabs === 'vertical') store.toggleSidebar()
+        const { sidebar, settings: { look } } = store.get()
+        if (!sidebar && look.tabs === 'vertical' && !look.sidebarAutoHide) store.toggleSidebar()
       }),
     ]
     Promise.all(subs).then(async () => {
@@ -211,7 +226,7 @@ export default function App() {
       observer.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [s.sidebar, fullscreen, horizontal, look.sidebarSide, look.sidebarWidth, look.gap])
+  }, [s.sidebar, fullscreen, horizontal, look.sidebarSide, look.sidebarWidth, look.sidebarAutoHide, look.gap])
 
   // Native page views sit above the interface, so freeze a still before drawing over them.
   const webTab = tab && !store.isPage(tab.url) ? tab : undefined
@@ -252,18 +267,21 @@ export default function App() {
   })
   // One view per popup address, so switching extensions can't show the previous one.
   const popupId = popup ? `popup-${new URL(popup).host}` : null
+  // The part of the window where the sidebar is drawn over the pages.
+  const cover = sidebar.open ? { x: right ? window.innerWidth - look.sidebarWidth : 0, y: TOP, w: look.sidebarWidth, h: window.innerHeight - TOP } : null
   if (popup && popupId && !covered && rect.w) {
+    const edge = cover && right ? Math.min(page.x + page.w, cover.x) : page.x + page.w
     views.push({
       id: popupId, url: popup, private: false,
-      x: page.x + page.w - 372, y: page.y, w: 372, h: page.h, radius: look.radius,
+      x: edge - 372, y: page.y, w: 372, h: page.h, radius: look.radius,
     })
   }
   // The tabs being looked at, even while a menu hides them. Leaving one can pop its video out.
   const current = setup ? [] : shown.map((t) => t.id)
-  const signature = JSON.stringify([views, dev.docks, current])
+  const signature = JSON.stringify([views, dev.docks, current, cover])
   useEffect(() => {
     if (!s.ready) return
-    invoke('layout', { views, docks: dev.docks, current }).then(
+    invoke('layout', { views, docks: dev.docks, current, cover }).then(
       () => shown.forEach((t) => !store.get().live[t.id] && store.patchLive(t.id, {})),
       (e) => setNotice({ text: `Couldn't show the page: ${e}` }),
     )
@@ -298,14 +316,15 @@ export default function App() {
     offer,
     clearOffer: () => setOffer(null),
   }
-  const layout = horizontal ? ' horizontal' : `${s.sidebar ? '' : ' compact'}${look.sidebarSide === 'right' ? ' mirrored' : ''}`
+  const shape = autoHide ? ` autohide${sidebar.open ? ' peek' : ''}` : s.sidebar ? '' : ' compact'
+  const layout = horizontal ? ' horizontal' : `${shape}${right ? ' mirrored' : ''}`
 
   return (
     <div className={`app${layout}${fullscreen ? ' full' : ''}${setup ? ' setting-up' : ''}`}>
       <i className="grain" />
       {horizontal && !gated && <TabStrip {...chrome} />}
-      <TopBar onAddress={() => setCommand('current')} horizontal={horizontal} panel={panel} setPanel={setPanel} notice={notice} />
-      {!horizontal && !gated && <Sidebar {...chrome} />}
+      <TopBar onAddress={() => setCommand('current')} horizontal={horizontal} showNotice={horizontal || (autoHide && !sidebar.open)} panel={panel} setPanel={setPanel} notice={notice} />
+      {!horizontal && !gated && <Sidebar {...chrome} onEditing={sidebar.setEditing} />}
       <main ref={stage} className="stage">
         {!gated && tab && store.isPage(tab.url) && <Pages tab={tab} onSearch={() => setCommand('current')} />}
         {webTab && overlay && still && <img className="still" src={still} alt="" />}

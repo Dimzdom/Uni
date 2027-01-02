@@ -42,6 +42,17 @@ svg.lucide { width: 16px; height: 16px; stroke-width: 1.75; flex: none; }
 .app.compact { --side: 0px; }
 .app.compact .sidebar { visibility: hidden; padding: 0; }
 .app.compact .stage { margin-left: var(--gap); margin-right: var(--gap); }
+/* Auto-hiding sidebar: drawn over the page, which keeps its size. */
+.app.autohide { --side: 0px; }
+.app.autohide .sidebar { grid-area: auto; position: absolute; z-index: 6; top: 44px; bottom: 0; left: 0; width: var(--side-width); padding-top: 8px; visibility: hidden; background: var(--sheet); border-right: 1px solid var(--raise-2); }
+.app.autohide.mirrored .sidebar { left: auto; right: 0; border-right: 0; border-left: 1px solid var(--raise-2); }
+.app.autohide.peek .sidebar { visibility: visible; }
+.app.autohide.peek .sidebar > * { animation: peek 0.16s ease-out; }
+.app.autohide.mirrored { --from: 10px; }
+@keyframes peek { from { opacity: 0; transform: translateX(var(--from, -10px)); } }
+/* A strip of the window edge stays free of pages, to catch the pointer. */
+.app.autohide .stage { margin: 0 var(--gap) var(--gap) max(var(--gap), 6px); }
+.app.autohide.mirrored .stage { margin: 0 max(var(--gap), 6px) var(--gap) var(--gap); }
 .app.full { grid-template: 0 minmax(0, 1fr) / 0 minmax(0, 1fr); }
 .app.full .topbar, .app.full .sidebar { display: none; }
 .app.full .stage { grid-area: 1 / 1 / -1 / -1; margin: 0; border-radius: 0; }

@@ -345,7 +345,12 @@ export function removeSpace(id: string) {
   if (state.spaceId === id) switchSpace(spaces[0].id)
 }
 
-export const toggleSidebar = () => set({ sidebar: !state.sidebar })
+export function toggleSidebar() {
+  const { look } = state.settings
+  // An auto-hiding sidebar is only brought out or put away; the setting stays.
+  if (look.tabs === 'vertical' && look.sidebarAutoHide) window.dispatchEvent(new Event('uni-peek'))
+  else set({ sidebar: !state.sidebar })
+}
 export const setSettings = (patch: Partial<Settings>) => set({ settings: { ...state.settings, ...patch } })
 
 export function toggleSplit(other?: string) {

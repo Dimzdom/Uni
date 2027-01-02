@@ -6,9 +6,9 @@ import WindowButtons from './WindowButtons'
 import { installUpdate, useUpdate } from '../update'
 import { PanelButtons, togglePip, type ChromeProps } from './parts'
 
-type Props = Pick<ChromeProps, 'panel' | 'setPanel' | 'notice'> & { onAddress: () => void; horizontal: boolean }
+type Props = Pick<ChromeProps, 'panel' | 'setPanel' | 'notice'> & { onAddress: () => void; horizontal: boolean; showNotice: boolean }
 
-export default function TopBar({ onAddress, horizontal, panel, setPanel, notice }: Props) {
+export default function TopBar({ onAddress, horizontal, showNotice, panel, setPanel, notice }: Props) {
   const s = store.useStore()
   const update = useUpdate()
   const tab = store.activeTab(s)
@@ -74,7 +74,7 @@ export default function TopBar({ onAddress, horizontal, panel, setPanel, notice 
       </div>
 
       <div className="window">
-        {horizontal && notice && <span className="bar-notice" role="status">{notice.text}</span>}
+        {showNotice && notice && <span className="bar-notice" role="status">{notice.text}</span>}
         {update.ready && (
           <button className="update-ready" title={`Restart to update to Uni ${update.ready}`} onClick={installUpdate}><Download />Update</button>
         )}
