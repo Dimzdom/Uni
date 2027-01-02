@@ -1,11 +1,11 @@
 {
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "A free, open source web browser for Windows that you can make your own.",
   "homepage": "https://dimzdom.github.io/Uni/",
   "license": "MIT",
   "notes": "Uni also updates itself. You can turn that off under Settings, Browsing.",
-  "url": "https://github.com/Dimzdom/Uni/releases/download/v0.2.2/Uni-setup.exe",
-  "hash": "bad00f84d7a77ec4b8a1a1384bd722571f63025cb8637e85316b5e07a5446cb5",
+  "url": "https://github.com/Dimzdom/Uni/releases/download/v0.2.3/Uni-setup.exe",
+  "hash": "a4155418e2cb0cf6143a8d60d0a2b155034e33efdebf74fc7a43b13d41ec7597",
   "installer": {
     "script": "Start-Process -Wait \"$dir\\Uni-setup.exe\" -ArgumentList '/S'"
   },
