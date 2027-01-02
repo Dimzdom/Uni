@@ -22,6 +22,7 @@ pub fn run() {
     let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
             engine::layout,
+            engine::set_cover,
             engine::tab_navigate,
             engine::tab_action,
             engine::tab_close,

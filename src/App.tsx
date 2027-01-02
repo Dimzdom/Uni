@@ -16,7 +16,7 @@ import { useModStyles } from './mods'
 import { useAutoUpdate } from './update'
 import PrivacyGate, { PRIVACY_VERSION } from './components/PrivacyGate'
 import KeepDialog from './components/KeepDialog'
-import { TOP, useAutoHide } from './autohide'
+import { INSET, useAutoHide, useSlide } from './autohide'
 
 export interface Offer { site: string; username: string; update: boolean }
 
@@ -72,6 +72,7 @@ export default function App() {
   const right = look.sidebarSide === 'right'
   const autoHide = !horizontal && look.sidebarAutoHide && !fullscreen
   const sidebar = useAutoHide(autoHide && !setup, right, look.sidebarWidth, offer !== null)
+  useSlide(autoHide && !setup, sidebar.open, right, look.sidebarWidth, look.radius, look.motion)
   // Clicks on a page never reach the interface, so what's open in the sidebar leaves with it.
   useEffect(() => {
     if (!autoHide || sidebar.open) return
@@ -267,10 +268,9 @@ export default function App() {
   })
   // One view per popup address, so switching extensions can't show the previous one.
   const popupId = popup ? `popup-${new URL(popup).host}` : null
-  // The part of the window where the sidebar is drawn over the pages.
-  const cover = sidebar.open ? { x: right ? window.innerWidth - look.sidebarWidth : 0, y: TOP, w: look.sidebarWidth, h: window.innerHeight - TOP } : null
   if (popup && popupId && !covered && rect.w) {
-    const edge = cover && right ? Math.min(page.x + page.w, cover.x) : page.x + page.w
+    // Stay clear of a sidebar that is out on the right.
+    const edge = sidebar.open && right ? Math.min(page.x + page.w, window.innerWidth - INSET - look.sidebarWidth) : page.x + page.w
     views.push({
       id: popupId, url: popup, private: false,
       x: edge - 372, y: page.y, w: 372, h: page.h, radius: look.radius,
@@ -278,10 +278,10 @@ export default function App() {
   }
   // The tabs being looked at, even while a menu hides them. Leaving one can pop its video out.
   const current = setup ? [] : shown.map((t) => t.id)
-  const signature = JSON.stringify([views, dev.docks, current, cover])
+  const signature = JSON.stringify([views, dev.docks, current])
   useEffect(() => {
     if (!s.ready) return
-    invoke('layout', { views, docks: dev.docks, current, cover }).then(
+    invoke('layout', { views, docks: dev.docks, current }).then(
       () => shown.forEach((t) => !store.get().live[t.id] && store.patchLive(t.id, {})),
       (e) => setNotice({ text: `Couldn't show the page: ${e}` }),
     )
@@ -316,7 +316,7 @@ export default function App() {
     offer,
     clearOffer: () => setOffer(null),
   }
-  const shape = autoHide ? ` autohide${sidebar.open ? ' peek' : ''}` : s.sidebar ? '' : ' compact'
+  const shape = autoHide ? ' autohide' : s.sidebar ? '' : ' compact'
   const layout = horizontal ? ' horizontal' : `${shape}${right ? ' mirrored' : ''}`
 
   return (

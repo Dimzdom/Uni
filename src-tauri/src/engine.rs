@@ -29,7 +29,7 @@ use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
     core::{Interface, BOOL, HSTRING, PWSTR},
     Win32::{
-        Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, HRGN, RGN_DIFF},
+        Graphics::Gdi::{CombineRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, HRGN, RGN_DIFF},
         System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET},
         UI::{Input::KeyboardAndMouse::GetKeyState, Shell::SHCreateMemStream},
     },
@@ -47,6 +47,10 @@ pub struct Engine {
     lock: Mutex<()>,
     /// The tabs the user is looking at, whether or not something is drawn over them.
     current: Mutex<HashSet<String>>,
+    /// What is on screen, to reshape it when the cover moves.
+    placed: Mutex<Vec<Placed>>,
+    docks: Mutex<Vec<devtools::Dock>>,
+    cover: Mutex<Option<Cover>>,
     minimized: AtomicBool,
 }
 
@@ -77,15 +81,72 @@ pub struct Cover {
     y: f64,
     w: f64,
     h: f64,
+    /// Corner radius.
+    r: f64,
 }
 
 /// Cut `cover` out of a native window's region, so the interface beneath shows and takes the
 /// mouse there. `x` and `y` are where the region starts in the main window, in pixels.
 pub unsafe fn cut(region: HRGN, cover: Cover, scale: f64, x: i32, y: i32) {
     let px = |n: f64| (n * scale).round() as i32;
-    let hole = CreateRectRgn(px(cover.x) - x, px(cover.y) - y, px(cover.x + cover.w) - x, px(cover.y + cover.h) - y);
+    let (left, top) = (px(cover.x) - x, px(cover.y) - y);
+    let (right, bottom) = (px(cover.x + cover.w) - x, px(cover.y + cover.h) - y);
+    let round = px(cover.r * 2.0);
+    let hole = CreateRoundRectRgn(left, top, right + 1, bottom + 1, round, round);
     CombineRgn(Some(region), Some(region), Some(hole), RGN_DIFF);
     let _ = DeleteObject(hole.into());
+}
+
+/// Where a page view was last put.
+#[derive(Clone)]
+struct Placed {
+    name: String,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    radius: f64,
+}
+
+/// Round a page's corners and leave out whatever the interface is drawn over.
+fn shape(app: &AppHandle, page: &Placed, cover: Option<Cover>, scale: f64) {
+    let Some(view) = app.get_webview(&page.name) else { return };
+    let Placed { x, y, w, h, radius, .. } = *page;
+    let _ = view.with_webview(move |pw| unsafe {
+        let mut hwnd = Default::default();
+        if pw.controller().ParentWindow(&mut hwnd).is_ok() {
+            let px = |n: f64| (n * scale).round() as i32;
+            let region = (radius > 0.0 || cover.is_some()).then(|| {
+                let region = CreateRoundRectRgn(0, 0, px(w) + 1, px(h) + 1, px(radius * 2.0), px(radius * 2.0));
+                if let Some(cover) = cover {
+                    cut(region, cover, scale, px(x), px(y));
+                }
+                region
+            });
+            // Windows takes ownership of the region.
+            SetWindowRgn(hwnd, region, true);
+        }
+    });
+}
+
+fn scale_of(app: &AppHandle) -> f64 {
+    app.get_window("main")
+        .and_then(|m| m.scale_factor().ok())
+        .unwrap_or(1.0)
+}
+
+/// Called for every frame of the sidebar's slide. Not async, so frames arrive in order.
+#[tauri::command]
+pub fn set_cover(app: AppHandle, cover: Option<Cover>) {
+    let engine = app.state::<Engine>();
+    *engine.cover.lock().unwrap() = cover;
+    let scale = scale_of(&app);
+    let placed = engine.placed.lock().unwrap().clone();
+    for page in &placed {
+        shape(&app, page, cover, scale);
+    }
+    let docks = engine.docks.lock().unwrap().clone();
+    devtools::arrange(&docks, cover, scale);
 }
 
 fn label(id: &str) -> String {
@@ -169,7 +230,6 @@ pub async fn layout(
     views: Vec<View>,
     docks: Vec<devtools::Dock>,
     current: Vec<String>,
-    cover: Option<Cover>,
 ) -> Result<(), String> {
     let engine = app.state::<Engine>();
     let _guard = engine.lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -187,6 +247,7 @@ pub async fn layout(
             set_memory(&app, &name, false);
         }
     }
+    let mut placed = Vec::new();
     for v in views {
         let view = match app.get_webview(&label(&v.id)) {
             Some(view) => view,
@@ -199,33 +260,19 @@ pub async fn layout(
         .map_err(|e| e.to_string())?;
         view.show().map_err(|e| e.to_string())?;
         set_memory(&app, &label(&v.id), true);
-        let (x, y, w, h, radius) = (v.x, v.y, v.w, v.h, v.radius);
-        let scale = app
-            .get_window("main")
-            .and_then(|m| m.scale_factor().ok())
-            .unwrap_or(1.0);
-        let _ = view.with_webview(move |pw| unsafe {
-            let mut hwnd = Default::default();
-            if pw.controller().ParentWindow(&mut hwnd).is_ok() {
-                let px = |n: f64| (n * scale).round() as i32;
-                let region = (radius > 0.0 || cover.is_some()).then(|| {
-                    let region = CreateRoundRectRgn(0, 0, px(w) + 1, px(h) + 1, px(radius * 2.0), px(radius * 2.0));
-                    if let Some(cover) = cover {
-                        cut(region, cover, scale, px(x), px(y));
-                    }
-                    region
-                });
-                // Windows takes ownership of the region.
-                SetWindowRgn(hwnd, region, true);
-            }
-        });
+        let page = Placed { name: label(&v.id), x: v.x, y: v.y, w: v.w, h: v.h, radius: v.radius };
+        shape(&app, &page, *engine.cover.lock().unwrap(), scale_of(&app));
+        placed.push(page);
     }
-    let scale = app
-        .get_window("main")
-        .and_then(|m| m.scale_factor().ok())
-        .unwrap_or(1.0);
-    app.run_on_main_thread(move || devtools::arrange(&docks, cover, scale))
-        .map_err(|e| e.to_string())
+    *engine.placed.lock().unwrap() = placed;
+    *engine.docks.lock().unwrap() = docks.clone();
+    let scale = scale_of(&app);
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let cover = *handle.state::<Engine>().cover.lock().unwrap();
+        devtools::arrange(&docks, cover, scale)
+    })
+    .map_err(|e| e.to_string())
 }
 
 /// Ask hidden pages to give memory back; they keep running.

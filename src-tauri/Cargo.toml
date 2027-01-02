@@ -1,6 +1,6 @@
 [package]
 name = "uni"
-version = "0.2.3"
+version = "0.2.4"
 description = "Uni browser"
 license = "MIT"
 edition = "2021"

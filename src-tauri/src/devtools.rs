@@ -28,7 +28,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static HOOKED: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(Default::default);
 static DOCKED: LazyLock<Mutex<HashSet<isize>>> = LazyLock::new(Default::default);
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub struct Dock {
     hwnd: isize,
     x: f64,
